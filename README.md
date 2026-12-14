@@ -191,6 +191,15 @@ first, such as a list of backends, the [duel-rank](plugins/rank)
 plugin's `duel_rank` and `duel rank` check that order in one tree, and
 fail when a later entry is faster than an earlier one.
 
+### Keep your existing benchmarks
+
+You don't have to rewrite your benchmarks to use Duel. If you already
+have benchmark-ips, benchmark-memory or `Benchmark.bm` scripts,
+[duel-benchmark](https://github.com/dblock/duel-benchmark) runs them as
+Duel benchmarks, unchanged: add its gem to your `Gemfile`, and give it
+your scripts with `c.use :benchmark, scripts: 'bench/**/*.rb'` in
+`.duel.rb`.
+
 ## Run Duel
 
 Run `duel` from your project's root. By default, it compares your

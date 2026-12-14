@@ -131,9 +131,11 @@ class ProcessSampleTest < DuelTest
   def test_measures_a_process
     runs = sampler
     light = noting { runs.run(ruby("1")) }
-    # (Work for a while of CPU time, not a number of steps: a JVM's start
-    # takes seconds of it, and varies by more than a few steps take.)
-    busy = (RUBY_ENGINE == "ruby") ? 0.2 : 3
+    # (Work for a while of CPU time, not a number of steps, and for as long
+    # as the light one's start took, at least: a start varies by more than
+    # a few steps take, a JVM's by seconds, and CRuby's on Windows by a few
+    # tenths of one.)
+    busy = [light.fetch("timed").fetch("cpu") / 1e9, 0.2].max
     # (And hold more memory than a JVM's heap has room for as it starts,
     # and than its peak varies by from one start to the next.)
     bytes = (RUBY_ENGINE == "ruby") ? 50_000_000 : 300_000_000

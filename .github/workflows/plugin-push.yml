@@ -2,14 +2,28 @@ name: Push plugin gem to RubyGems
 
 # A plugin's release tag (duel-redis-v0.1.0, say, which `rake release` in
 # plugins/redis makes) pushes that plugin's gem. Duel's own tags (v0.1.0)
-# are push.yml's.
+# are push.yml's. Run it by hand, with a tag, to push that tag's gem
+# again, with this workflow as it is now (a run of the tag's own, run
+# again, is the workflow as it was at the tag).
 on:
   push:
     tags:
       - "duel-*-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The plugin's release tag to push the gem of (duel-redis-v0.1.0, say)
+        required: true
 
 permissions:
   contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # The RubyGems.org account (sferik's) that owns a gem pushed for the
+  # first time: trusted publishing creates a gem only for an account
+  # with a pending trusted publisher for it, which it must be told.
+  OWNER: "284"
 
 jobs:
   # Which plugin, and which version, the tag is for.
@@ -20,22 +34,33 @@ jobs:
       gem: ${{ steps.plan.outputs.gem }}
       version: ${{ steps.plan.outputs.version }}
       directory: ${{ steps.plan.outputs.directory }}
+      owner: ${{ steps.plan.outputs.owner }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - name: Find the plugin
         id: plan
         run: |
-          gem="${GITHUB_REF_NAME%-v*}"
-          version="${GITHUB_REF_NAME##*-v}"
+          gem="${TAG%-v*}"
+          version="${TAG##*-v}"
           directory="plugins/${gem#duel-}"
           if [ ! -f "$directory/$gem.gemspec" ]; then
-            echo "::error::No plugin $gem ($directory/$gem.gemspec) for the tag $GITHUB_REF_NAME"
+            echo "::error::No plugin $gem ($directory/$gem.gemspec) for the tag $TAG"
             exit 1
           fi
+          # Who owns the gem, where RubyGems.org has none of that name yet.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://rubygems.org/api/v1/gems/$gem.json")
+          case "$status" in
+            200) owner="" ;;
+            404) owner="$OWNER" ;;
+            *) echo "::error::RubyGems.org answered $status for $gem"; exit 1 ;;
+          esac
           {
             echo "gem=$gem"
             echo "version=$version"
             echo "directory=$directory"
+            echo "owner=$owner"
           } >> "$GITHUB_OUTPUT"
 
   push:
@@ -54,12 +79,17 @@ jobs:
       GEM: ${{ needs.plan.outputs.gem }}-${{ needs.plan.outputs.version }}.gem
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       # Ruby 3.4, as push.yml: Sigstore's signing fails on Ruby 4.0.
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'
       # Trusted publishing: RubyGems.org trusts this workflow, no API key.
+      # (With an owner for a gem it doesn't have yet, and none otherwise.)
       - uses: rubygems/configure-rubygems-credentials@v2.2.0
+        with:
+          owner: ${{ needs.plan.outputs.owner }}
       - name: Update RubyGems
         run: gem update --system
       # The tag must be the version the gem builds as (duel-redis-v0.1.0:
@@ -90,7 +120,7 @@ jobs:
           done
       - name: Create the GitHub release
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --verify-tag --generate-notes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

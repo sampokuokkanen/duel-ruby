@@ -80,16 +80,20 @@ jobs:
     runs-on: ubuntu-latest
     # A hang fails the job, rather than running for GitHub's six hours
     timeout-minutes: 45
+    permissions:
+      contents: read
+      # (The queues let in only the jobs of this run, which prove it with
+      # a token GitHub signs, or, in a pull request from a fork, which
+      # gets none, with a key in the Actions cache. Their traffic is
+      # encrypted with a certificate of the run, which only its jobs
+      # trust, so the tunnel cannot read or change it.)
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: dblock/bored-ci/coordinator@e6fcb22c00d0230618bd7fcecc9ae5c564ead9dc # v0.8.0
         with:
           list: files
           queues: ${{ needs.builds.outputs.queues }}
-          # (The workers reach the queues through this run's artifacts,
-          # which only its jobs can upload, so there is no tunnel, and no
-          # service outside GitHub.)
-          tunnel: artifacts
           batch: auto:2
           timeout: 2400
 
@@ -100,6 +104,9 @@ jobs:
     needs: builds
     runs-on: ${{ matrix.entry.os }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     # The development versions (Ruby's and JRuby's) get an early look, but
     # can't fail the build.
     strategy:

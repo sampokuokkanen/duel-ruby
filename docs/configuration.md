@@ -198,7 +198,9 @@ end
 With `:last_passed`, the slowdowns add up until they fail a push. After
 a regression, every push fails until one is no slower, or until you
 move the branch to accept the regression:
-`git push origin main:duel/passed/main`.
+`git push --force origin main:duel/passed/main`. (On GitHub, the branch
+holds a commit of its own that names the one Duel passed, so moving it
+to `main` needs `--force`.)
 
 ## Set a run's settings
 

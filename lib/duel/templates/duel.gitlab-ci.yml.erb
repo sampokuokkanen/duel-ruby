@@ -105,7 +105,7 @@
 # push that passed (or makes it), but never back: where a newer push's job
 # moved it first, it stays. It runs `duel mark-passed`, from RubyGems,
 # signed in with DUEL_TOKEN. To accept a regression, move the branch
-# yourself (for main, git push origin main:<%= passed_branch %>/main).
+# yourself (for main, git push --force origin main:<%= passed_branch %>/main).
 <%= gitlab_job %>:passed:
   image: ruby:slim
   stage: .post

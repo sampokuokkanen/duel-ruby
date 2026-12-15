@@ -60,7 +60,7 @@ steps:
   # signed in with DUEL_TOKEN, a token that can push the branch (contents:
   # write), from an agent hook or Buildkite's secrets, say. Without one,
   # it marks nothing. To accept a regression, move the branch yourself
-  # (for main, git push origin main:<%= passed_branch %>/main).
+  # (for main, git push --force origin main:<%= passed_branch %>/main).
   - label: ":crossed_swords: Duel passed<%= " (#{working_directory})" if working_directory %>"
     key: "<%= suffixed("duel") %>-passed"
     depends_on: "<%= suffixed("duel") %>"

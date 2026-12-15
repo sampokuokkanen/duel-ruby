@@ -185,7 +185,7 @@ jobs:
   # a push that passed (or makes it), but never back: where a newer
   # push's run moved it first, it stays. It checks nothing out and runs
   # none of the code. To accept a regression, move the branch yourself
-  # (for main, git push origin main:duel/passed/main).
+  # (for main, git push --force origin main:duel/passed/main).
   passed:
     name: Mark the commit passed
     needs: duel
@@ -527,8 +527,13 @@ is reported) until one is no slower. To accept a regression, move the
 branch yourself:
 
 ```sh
-git push origin main:duel/passed/main
+git push --force origin main:duel/passed/main
 ```
+
+On GitHub, where Duel marks a push passed through GitHub's API, the
+branch holds a commit of its own, whose message names the commit Duel
+passed, and which `main` doesn't descend from: moving the branch to
+`main` takes `--force`.
 
 If you set `c.push_base` back to `:before`, you can delete the branches
 too (`git push origin --delete duel/passed/main`): Duel no longer reads
@@ -1032,7 +1037,7 @@ duel:commit-comment:
 # push that passed (or makes it), but never back: where a newer push's job
 # moved it first, it stays. It runs `duel mark-passed`, from RubyGems,
 # signed in with DUEL_TOKEN. To accept a regression, move the branch
-# yourself (for main, git push origin main:duel/passed/main).
+# yourself (for main, git push --force origin main:duel/passed/main).
 duel:passed:
   image: ruby:slim
   stage: .post
@@ -1154,7 +1159,7 @@ steps:
   # signed in with DUEL_TOKEN, a token that can push the branch (contents:
   # write), from an agent hook or Buildkite's secrets, say. Without one,
   # it marks nothing. To accept a regression, move the branch yourself
-  # (for main, git push origin main:duel/passed/main).
+  # (for main, git push --force origin main:duel/passed/main).
   - label: ":crossed_swords: Duel passed"
     key: "duel-passed"
     depends_on: "duel"

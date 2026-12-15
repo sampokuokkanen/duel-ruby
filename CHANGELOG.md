@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never fail. See
   [Troubleshooting](docs/troubleshooting.md#duel-says-the-baseline-loaded-the-candidates-code).
 
+### Fixed
+
+- The docs and the workflows that `duel init` writes say to accept a
+  regression with `git push --force origin main:duel/passed/main`. They
+  left out `--force`, which a branch that Duel marked passed on GitHub
+  needs: it holds a commit of its own, which `main` doesn't descend from,
+  so the push was rejected.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

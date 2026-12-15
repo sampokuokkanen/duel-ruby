@@ -96,7 +96,7 @@ jobs:
   # a push that passed (or makes it), but never back: where a newer
   # push's run moved it first, it stays. It checks nothing out and runs
   # none of the code. To accept a regression, move the branch yourself
-  # (for main, git push origin main:duel/passed/main).
+  # (for main, git push --force origin main:duel/passed/main).
   passed:
     name: Mark the commit passed
     # One at a time for each branch, so that two runs can't both find no

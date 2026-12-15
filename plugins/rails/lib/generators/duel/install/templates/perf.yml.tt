@@ -230,7 +230,7 @@ jobs:
   # a push that passed (or makes it), but never back: where a newer
   # push's run moved it first, it stays. It checks nothing out and runs
   # none of the code. To accept a regression, move the branch yourself
-  # (for <%= default_branch %>, git push origin <%= default_branch %>:duel/passed<%= "-#{working_directory.tr("/", "-")}" if working_directory %>/<%= default_branch %>).
+  # (for <%= default_branch %>, git push --force origin <%= default_branch %>:duel/passed<%= "-#{working_directory.tr("/", "-")}" if working_directory %>/<%= default_branch %>).
   passed:
     name: Mark the commit passed
     needs: duel

@@ -285,7 +285,7 @@ class GeneratorTest < PluginTest
     workflow = read(".github/workflows/perf.yml")
 
     assert_equal %w[master], YAML.safe_load(workflow).dig(true, "push", "branches"), "the branch there is"
-    assert_includes workflow, "  # (for master, git push origin master:duel/passed/master).\n"
+    assert_includes workflow, "  # (for master, git push --force origin master:duel/passed/master).\n"
     assert_includes read(".duel.rb"), "  # duel/passed/master, marks), so small slowdowns add up until they fail.\n", "its .duel.rb's too"
     git.call("branch", "main")
 

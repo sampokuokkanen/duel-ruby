@@ -488,7 +488,7 @@ class InitTest < DuelTest
     git.call("branch", "-D", "main")
 
     assert_includes Duel::Init::Reusable.new([], root:).files.fetch(".github/workflows/duel-push.yml"),
-      "(for main, git push origin main:duel/passed/main)", "Duel's own, whatever the project's"
+      "(for main, git push --force origin main:duel/passed/main)", "Duel's own, whatever the project's"
     git.call("update-ref", "refs/remotes/origin/trunk", "HEAD")
     git.call("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     init("--force").run
@@ -497,7 +497,7 @@ class InitTest < DuelTest
     whole("--force", "--badge").run
 
     assert_equal %w[trunk], branches.call, "the whole workflow's too"
-    assert_includes read(".github/workflows/perf.yml"), "  # (for trunk, git push origin trunk:duel/passed/trunk).\n"
+    assert_includes read(".github/workflows/perf.yml"), "  # (for trunk, git push --force origin trunk:duel/passed/trunk).\n"
     write(".duel.rb", %(Duel.configure { |c| c.main_branch = "origin/stable" }\n))
     init("--check").run
 

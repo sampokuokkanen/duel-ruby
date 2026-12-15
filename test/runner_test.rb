@@ -1011,6 +1011,9 @@ class RunnerTest < DuelTest
     with_fake_workers do |workers|
       workers.benchmark("a")
       runner = Duel::Runner.new(Duel::Config.new(candidate), settings(time_limit: 0.5), File.join(tmpdir, "base"), out: StringIO.new)
+      # (Windows's cycle rate, measured here by the real clock, if no
+      # test before this one in this process has measured it.)
+      Duel::CycleClock.prepare
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       # (Past the limit once it has taken a sample.)
       late = ->(id) { (id == Process::CLOCK_MONOTONIC) ? started + workers.requests("sample").size.clamp(0, 1) : 0.0 }

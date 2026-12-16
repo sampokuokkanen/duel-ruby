@@ -21,11 +21,11 @@ on:
 permissions:
   contents: read
 
-# A test of https://github.com/dblock/bored-ci/pull/172, which each job
-# below builds the actions from: tunnel: artifacts, with the coordinator
-# deleting each call once it has run it.
+# A test of bored-ci main, with https://github.com/dblock/bored-ci/pull/172,
+# /169 and /173, which each job below builds the actions from:
+# tunnel: artifacts at 22 workers.
 env:
-  BORED_CI_REF: 4df0014085260b6c279c80082806e6395d5cc093
+  BORED_CI_REF: 9d4eafab44eee5f4d9434c6e4fd8908d2ac53143
 
 jobs:
   # The builds: each Ruby on each system is a queue of the test files.
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
         with:
-          repository: sferik/bored-ci
+          repository: dblock/bored-ci
           ref: ${{ env.BORED_CI_REF }}
           path: .bored-ci
       - uses: actions/setup-node@v7
@@ -129,7 +129,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
         with:
-          repository: sferik/bored-ci
+          repository: dblock/bored-ci
           ref: ${{ env.BORED_CI_REF }}
           path: .bored-ci
       - uses: actions/setup-node@v7

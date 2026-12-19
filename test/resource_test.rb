@@ -63,6 +63,11 @@ class ResourceTest < DuelTest
   # A log, with LF line endings (JRuby reads CRLF as it is, on Windows).
   def logged(path) = File.read(path).gsub("\r\n", "\n")
 
+  # Waits for a whole line in +resource+'s log at +path+: JRuby 10.0 may
+  # write what it puts and its newline one after the other, so a log that
+  # isn't empty may not have all of it yet.
+  def wait_for_line(resource, path) = resource.wait_until { File.exist?(path) && File.read(path).end_with?("\n") }
+
   # What a Ruby process's log is named for ("ruby", or "jruby", say, or on
   # JRuby on Windows, its JVM's "java.exe").
   RUBY = File.basename(RUBY_COMMAND.first)
@@ -212,7 +217,7 @@ class ResourceTest < DuelTest
     r.run(*echo, log: "plain")
     r.run(Class.new(Hash)["DUEL_TEST_B", "its own"], *echo, log: "own")
     r.spawn({"DUEL_TEST_B" => "spawned"}, *echo, log: "spawned")
-    r.wait_until { File.size?(r.path("spawned.log")) }
+    wait_for_line(r, r.path("spawned.log"))
 
     assert_equal ["version version\n", "version its own\n", "version spawned\n"], %w[plain own spawned].map { |log| logged(r.path("#{log}.log")) }
   end
@@ -277,7 +282,7 @@ class ResourceTest < DuelTest
     $stdin.reopen(reader)
     r = resource
     r.spawn(*ruby("p $stdin.read"))
-    r.wait_until { File.size?(r.path("#{RUBY}.log")) }
+    wait_for_line(r, r.path("#{RUBY}.log"))
 
     assert_equal %(""\n), logged(r.path("#{RUBY}.log"))
   ensure

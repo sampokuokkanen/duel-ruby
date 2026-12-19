@@ -12,6 +12,34 @@ module Duel
   # the run's own directory.)
   # @api private
   module Message
+    # What +error+ is, and what it says (see .text).
+    # (An error's class may have a #message of its own, which may be no
+    # String, or raise.)
+    def self.why(error)
+      said = begin
+        text(error.message.to_s)
+      rescue => e
+        "(its message raised #{e.class})"
+      end
+      "#{error.class}: #{said}"
+    end
+
+    # +string+ in UTF-8, with a mark in place of each byte that can't be:
+    # an error may say anything, in any encoding, and reports are JSON and
+    # Markdown, which take nothing else.
+    def self.text(string)
+      bytes = string.dup.force_encoding(Encoding::UTF_8)
+      # (What's read from a process or a file is US-ASCII where the locale is
+      # C, as a container's often is, whatever it's in.)
+      return bytes.scrub if [Encoding::BINARY, Encoding::US_ASCII].include?(string.encoding)
+
+      begin
+        string.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      rescue EncodingError # (Ruby can't convert every encoding: UTF-7, say.)
+        bytes.scrub
+      end
+    end
+
     # Sends +message+ over +io+.
     def self.write(io, message) = io.write(Marshal.dump(message))
 

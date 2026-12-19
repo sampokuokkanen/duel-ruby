@@ -63,6 +63,9 @@ class RubiesTest < DuelTest
     roots = []
 
     assert_equal ruby, Duel::Rubies.find(ruby, tmpdir, "baseline")
+    Dir.chdir(File.dirname(ruby)) do
+      assert_equal File.join(Dir.pwd, File.basename(ruby)), Duel::Rubies.find(File.basename(ruby), "/version", "baseline"), "from anywhere"
+    end
     assert_equal ruby, Duel::Rubies.find(->(root) { (roots << root) && ruby }, "/version", "baseline")
     assert_equal ["/version"], roots, "given the version's tree"
     # (JRuby on Windows takes any file for executable.)
@@ -99,6 +102,39 @@ class RubiesTest < DuelTest
     executable(File.join(@root, "rbenv", runner, "bin", "ruby"))
 
     assert_equal RbConfig.ruby, asked(runner)
+  end
+
+  # What Bundler set is undone, but the PATH, and without Bundler, there's
+  # nothing to.
+  def test_unbundled
+    before = {"PATH" => "/bin", "RUBYLIB" => "/same", "RUBYOPT" => "-W0", "GEM_HOME" => "back", "LANG" => "C", "UNSET_SINCE" => "1"}
+    env = {"PATH" => "/bundle/bin:/bin", "RUBYLIB" => "/same".dup, "RUBYOPT" => "-W0 -rbundler/setup", "BUNDLE_GEMFILE" => "/Gemfile", "BUNDLER_VERSION" => "4",
+           "LANG" => "en", "APP_KEY" => "set since", "MY_BUNDLE_X" => "mine"}
+    bundler = Module.new.tap { |m| m.define_singleton_method(:unbundled_env) { before } }
+
+    assert_equal({"RUBYOPT" => "-W0", "BUNDLE_GEMFILE" => nil, "BUNDLER_VERSION" => nil, "GEM_HOME" => "back"}, with_constants(Object, Bundler: bundler) { Duel::Rubies.unbundled(env) })
+    with_constants(Object, Bundler: nil) do
+      Object.send(:remove_const, :Bundler)
+
+      assert_empty Duel::Rubies.unbundled(env)
+    end
+    with_constants(Object, Bundler: Module.new.tap { |m| m.define_singleton_method(:unbundled_env) { ENV.to_h.merge("BUNDLE_NEW" => "1") } }) do
+      assert_equal({"BUNDLE_NEW" => "1"}, Duel::Rubies.unbundled, "from the runner's own")
+    end
+  end
+
+  # Asked in the environment its workers get, but RUBYOPT.
+  def test_an_engine_in_an_environment
+    ruby = fake_command(File.join(tmpdir, "odd"), %(printf "$KIND-$RUBYOPT"))
+
+    assert_equal "jruby-", Duel::Rubies.engine(ruby, {"KIND" => "jruby", "RUBYOPT" => "-W0"})
+  end
+
+  def test_installed
+    rubies = managers
+
+    assert_equal rubies.fetch(:rbenv), Duel::Rubies.installed("3.2.6")
+    assert_nil Duel::Rubies.installed("2.9.9")
   end
 
   # A manager's Ruby that isn't there (half removed, say) is no Ruby.
@@ -256,6 +292,13 @@ class RubiesTest < DuelTest
 
     assert_equal "ruby", Duel::Rubies.engine(failing), "it failed"
     assert_equal "ruby", Duel::Rubies.engine(File.join(tmpdir, "missing")), "it isn't there"
+    assert_equal "#{failing} didn't start (exit 1)", assert_raises(Duel::Failed) { Duel::Rubies.engine!(failing, {}) }.message
+    latin = fake_command(File.join(tmpdir, "latin"), "printf 'caf\\351\\n' >&2; exit 1")
+
+    assert_equal "#{latin} didn't start (exit 1)\ncaf\uFFFD", assert_raises(Duel::Failed) { Duel::Rubies.engine!(latin, {}) }.message
+    missing = File.join(tmpdir, "missing")
+
+    assert_match(/\A#{Regexp.escape(missing)} didn't start: No such file/, assert_raises(Duel::Failed) { Duel::Rubies.engine!(missing, {}) }.message)
   end
 
   # On JRuby, a worker's JVM compiles in the foreground, with the serial
@@ -333,5 +376,56 @@ class RubiesTest < DuelTest
 
     assert_equal File.dirname(other), Duel::Rubies.environment(other).fetch("PATH"), "or none"
     refute Duel::Rubies.runner?(other)
+  end
+
+  # What +env+'s `ruby` prints, run with "a b" as an argument.
+  def ruby_by_name(env) = IO.popen([env, "/bin/sh", "-c", 'ruby "a b"'], &:read)
+
+  # `ruby` is the version's Ruby, where that's a script, or has another
+  # name, and as it was where PATH finds it already.
+  def test_by_name
+    skip "a program is no shell script" if windows?
+    dir = File.join(tmpdir, "it's", "made")
+    other = fake_command(File.join(tmpdir, "other", "ruby"), 'echo "other $1"')
+    path = path_with(File.dirname(other), "/usr/bin:/bin")
+    wrapper = fake_command(File.join(tmpdir, "a script's", "wrapper"), 'echo "wrapper $1 $RUBYOPT"')
+    by_name = ->(ruby, env, **options) { Duel::Rubies.by_name(ruby, env, dir, **options) }
+    env = {"A" => "1", "PATH" => path, "RUBYOPT" => "-W0"}
+
+    assert_same env, by_name.call(other, env)
+    assert_same env, by_name.call(RbConfig.ruby, env), "the runner's own"
+    assert_same env, by_name.call(wrapper, env, windows: true)
+    assert_same env, with_constants(Duel::Platform, WINDOWS: true) { by_name.call(wrapper, env) }, "by default"
+    refute_path_exists dir
+    found = by_name.call(wrapper, env)
+
+    assert_equal env.merge("PATH" => path_with(dir, path)), found
+    assert_equal "wrapper a b -W0\n", ruby_by_name(found)
+    assert_equal "other a b\n", ruby_by_name(env)
+    with_env("PATH" => "/usr/bin:/bin") do
+      assert_equal({"PATH" => path_with(dir, "/usr/bin:/bin")}, by_name.call(wrapper, {}), "over this process's")
+      assert_equal({"PATH" => dir}, by_name.call(wrapper, {"PATH" => nil}))
+    end
+    assert_equal({"PATH" => dir}, with_env("PATH" => nil) { by_name.call(wrapper, {}) })
+    assert_equal 0o755, File.stat(File.join(dir, "ruby")).mode & 0o777
+  end
+
+  # A script that starts `ruby` would start itself, so it isn't `ruby`,
+  # and nor is one that doesn't start.
+  def test_by_name_of_one_that_finds_its_own
+    skip "a program is no shell script" if windows?
+    dir = File.join(tmpdir, "it's", "made")
+    env = {"PATH" => path_with(File.dirname(fake_command(File.join(tmpdir, "other", "ruby"), "")), "/usr/bin:/bin")}
+    given = File.join(tmpdir, "given")
+    with_env("RUBYOPT" => "-W0") do
+      [%(echo "$*|$RUBYOPT" > '#{given}'; exec ruby "$@"), "ruby -v; exit 1"].each_with_index do |script, i|
+        assert_same env, Duel::Rubies.by_name(fake_command(File.join(tmpdir, "wrapper#{i}"), script), env, File.join(dir, i.to_s))
+      end
+    end
+
+    assert_equal "--disable-gems -e |\n", File.read(given), "with no options of the runner's"
+    broken = File.join(tmpdir, "broken").tap { |path| File.write(path, "#!/no/such/shell\n") && File.chmod(0o755, path) }
+
+    assert_same env, Duel::Rubies.by_name(broken, env, dir)
   end
 end

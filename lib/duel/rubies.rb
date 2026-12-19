@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "open3"
 require "rbconfig"
+require "shellwords"
 require_relative "../duel"
+require_relative "message"
 require_relative "platform"
 require_relative "spawn"
 
@@ -68,6 +71,10 @@ module Duel
     # all (see WorkerProcess#read).
     OUT_OF_HEAP = 3
 
+    # The variables that Bundler sets, or changes (see #unbundled): its
+    # own, and those that Ruby and RubyGems read.
+    BUNDLERS = /\A(?:BUNDLER?_\w+|RUBYOPT|RUBYLIB|GEM_HOME|GEM_PATH|MANPATH|RB_USER_INSTALL)\z/
+
     class << self
       # The Ruby (its executable) that +choice+ gives the version +name+d
       # ("baseline") at +root+: one that isn't there fails.
@@ -80,20 +87,31 @@ module Duel
         end
         raise Error, "the #{name}'s Ruby (#{ruby}) isn't there" unless File.file?(ruby) && File.executable?(ruby)
 
-        ruby
+        # (Its processes start in their version's tree, and not here.)
+        File.expand_path(ruby)
       end
 
       # The engine of +ruby+ (RUBY_ENGINE): the runner's, or what +ruby+
-      # says, without the runner's gems (or "ruby", where it can't say).
-      def engine(ruby)
+      # says, with +env+ and without the runner's gems (or "ruby", where it
+      # can't say).
+      def engine(ruby, env = {})
+        engine!(ruby, env)
+      rescue Failed
+        "ruby"
+      end
+
+      # The same, but one that can't say fails, with what it printed.
+      def engine!(ruby, env)
         return RUBY_ENGINE if runner?(ruby)
 
         # (Its errors read, not shown: JRuby's IO.popen on Windows ignores
         # err:, https://github.com/jruby/jruby/issues/10081.)
-        out, _, status = Spawn.open3(:capture3, environment(ruby).merge("RUBYOPT" => nil), ruby, "--disable-gems", "-e", "print RUBY_ENGINE")
-        status.success? ? out : "ruby"
-      rescue SystemCallError
-        "ruby"
+        out, err, status = Spawn.open3(:capture3, environment(ruby).merge(env, "RUBYOPT" => nil), ruby, "--disable-gems", "-e", "print RUBY_ENGINE")
+        return out if status.success?
+
+        raise Failed, ["#{ruby} didn't start (#{status.to_s.sub(/\Apid \d+ /, "")})", Message.text(err).chomp].reject(&:empty?).join("\n")
+      rescue SystemCallError => e
+        raise Failed, "#{ruby} didn't start: #{e}"
       end
 
       # What a worker on +engine+ starts with: +env+, and on JRuby, the
@@ -146,6 +164,71 @@ module Duel
         return {} if runner?(ruby)
 
         VARIABLES.to_h { |variable| [variable, nil] }.merge("PATH" => [File.dirname(ruby), path].compact.join(File::PATH_SEPARATOR))
+      end
+
+      # +env+, a version's processes' on +ruby+, whose PATH finds +ruby+ as
+      # `ruby`: where it would find another (+ruby+ is a script that starts
+      # one, say, or is named jruby), with a `ruby` first on it, made in
+      # +dir+, that runs +ruby+. A process benchmark that runs `ruby` would
+      # be measured on the other, and nothing would say so.
+      #
+      # But a script that starts its own Ruby as `ruby` would start itself
+      # for ever, so it's tried first, with a `ruby` there that only notes
+      # that it ran: that one finds its Ruby on PATH, as the benchmark
+      # will. (Not on Windows, where a program is no shell script.)
+      def by_name(ruby, env, dir, windows: Platform::WINDOWS)
+        return env if windows || runner?(ruby)
+
+        path = env.fetch("PATH") { ENV["PATH"] }
+        found = Duel.find_program("ruby", path.to_s)
+        return env if found && File.realpath(found) == File.realpath(ruby)
+
+        FileUtils.mkdir_p(dir)
+        named, ran = %w[ruby ran].map { |name| File.join(dir, name) } #: [String, String]
+        ours = env.merge("PATH" => [dir, path].compact.join(File::PATH_SEPARATOR))
+        script(named, ": > #{Shellwords.escape(ran)}")
+        begin
+          Spawn.open3(:capture3, ours.merge("RUBYOPT" => nil), ruby, "--disable-gems", "-e", "")
+        rescue SystemCallError # (Its workers say why, as they don't start.)
+          return env
+        end
+        return env if File.exist?(ran)
+
+        script(named, "exec #{Shellwords.escape(ruby)} \"$@\"")
+        ours
+      end
+
+      # Writes a shell script of +command+ to +path+.
+      def script(path, command)
+        File.write(path, "#!/bin/sh\n#{command}\n")
+        File.chmod(0o755, path)
+      end
+
+      # What undoes what Bundler set in the environment, where the runner is
+      # under it: each variable of BUNDLERS as it was before (nil, where it
+      # wasn't set). What else changed since isn't Bundler's, and the PATH
+      # keeps the bundle's programs.
+      def unbundled(env = ENV)
+        return {} unless defined?(::Bundler)
+
+        before = Bundler.unbundled_env
+        (env.keys | before.keys).select { |name| BUNDLERS.match?(name) && !env[name].eql?(before[name]) }.to_h { |name| [name, before[name]] }
+      end
+
+      # The Ruby +version+ names, as a version file does: the runner's own,
+      # if it's that one (see #runner_asked?: installed where no manager
+      # looks, by CI's setup step, say), or the first manager's that has
+      # it, or nil.
+      def installed(version)
+        return RbConfig.ruby if runner_asked?(version)
+
+        MANAGERS.each_value do |manager|
+          prefix = manager.call(version)
+          # (JRuby's may have no bin/ruby, and on Windows, each is a .exe.)
+          ruby = prefix && PROGRAMS.map { |program| File.join(prefix, "bin", program) }.find { |path| File.executable?(path) }
+          return ruby if ruby
+        end
+        nil
       end
 
       # The nearest version file, from +root+ up, that names a Ruby, and the
@@ -209,26 +292,15 @@ module Duel
 
       private
 
-      # The Ruby the nearest version file names (see #requested): the
-      # runner's, if it's that one (see #runner_asked?) or there's no
-      # version file, or else the first manager's that has it.
+      # The Ruby the nearest version file names (see #requested and
+      # #installed), or the runner's, if there's no version file.
       def from_version_file(root, name)
         requested = requested(root)
         return RbConfig.ruby unless requested
 
         file, version = requested
-        # (The runner's own, if it's the one asked for: installed where no
-        # manager looks, by CI's setup step, say.)
-        return RbConfig.ruby if runner_asked?(version)
-
-        MANAGERS.each_value do |manager|
-          prefix = manager.call(version)
-          # (JRuby's may have no bin/ruby, and on Windows, each is a .exe.)
-          ruby = prefix && PROGRAMS.map { |program| File.join(prefix, "bin", program) }.find { |path| File.executable?(path) }
-          return ruby if ruby
-        end
-        raise Error, "the #{name}'s #{file} asks for Ruby #{version}, which isn't installed with rbenv, chruby, mise or " \
-          "asdf: install it, or set c.ruby in .duel.rb"
+        installed(version) || raise(Error, "the #{name}'s #{file} asks for Ruby #{version}, which isn't installed with rbenv, chruby, mise or " \
+          "asdf: install it, or set c.ruby in .duel.rb")
       end
     end
   end

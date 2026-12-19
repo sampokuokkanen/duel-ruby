@@ -34,10 +34,10 @@ module Release
   # What a changelog says of a release with nothing of its own in it.
   NO_CHANGES = "No changes of its own: released in step with the other Duel gems."
   # The files that pin Duel's version: the reusable workflows, which
-  # install exactly the release they're from, the guide, with its copies
-  # of what duel init writes and its calls of those workflows, and the
-  # JSON report's example.
-  PINNED = %w[.github/workflows/duel*.yml docs/ci.md docs/json.md].freeze
+  # install exactly the release they're from, the guides, with their
+  # copies of what duel init writes and their calls of those workflows,
+  # and the JSON report's example.
+  PINNED = %w[.github/workflows/duel*.yml docs/ci.md docs/json.md docs/runtimes.md].freeze
   # A pin of Duel's version, which it matches: `gem install duel
   # --version '0.2.0'`, a call of a reusable workflow by its tag
   # (duel-ruby/.github/workflows/duel.yml@v0.2.0) or by a commit, with

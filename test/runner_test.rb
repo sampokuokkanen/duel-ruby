@@ -7,6 +7,7 @@ require_relative "support/fake_workers"
 # a runner prints and decides.
 class RunnerTest < DuelTest
   cover "Duel::Runner*"
+  cover "Duel::Side*"
 
   def candidate = File.join(tmpdir, "candidate")
 
@@ -572,6 +573,22 @@ class RunnerTest < DuelTest
     end
   end
 
+  # Where a version's Ruby is a script, so is its processes' `ruby`.
+  def test_a_version_on_a_script
+    skip "a program is no shell script" if windows?
+    config = Duel::Config.new(candidate)
+    config.ruby = fake_command(File.join(tmpdir, "bin", "wrapper"), "echo wrapped")
+    prepared = []
+    config.prepare(:version) { |v| (prepared << [*v.env.fetch("PATH").split(":").first.then { |dir| [File.basename(dir), File.dirname(dir) == File.dirname(v.dir, 1)] }, `PATH='#{v.env.fetch("PATH")}' ruby`]) && {} }
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      elsewhere { Duel::Runner.new(config, settings, File.join(tmpdir, "base"), out: StringIO.new).run }
+
+      assert_equal [["base-ruby", true, "wrapped\n"], ["head-ruby", true, "wrapped\n"]], prepared, "in the run's directory"
+      assert_equal "base-ruby", File.basename(workers.made.assoc("base-1").last.dig(:env, "PATH").split(":").first)
+    end
+  end
+
   # A kind of run gives its own sides (Runner#sides): here, one tree on
   # two Rubies, the baseline's its own and the candidate's the run's,
   # each with more of its environment, under what Duel sets.
@@ -658,6 +675,88 @@ class RunnerTest < DuelTest
     config.ruby = jruby
 
     assert_equal %w[jruby jruby], runner.send(:prepare).values.map(&:engine)
+  end
+
+  # Both versions run on the run's runtime (--runtime), over c.ruby and
+  # --ruby, unless a side has its own, and where a runtime gives no Ruby,
+  # on the one each would run on anyway.
+  def test_the_runtime
+    ruby, other = %w[ruby other].map { |name| fake_command(File.join(tmpdir, name), "printf #{name}$A") }
+    prepared = lambda do |runtime, own = nil, **set|
+      config = Duel::Config.new(candidate)
+      config.ruby = other
+      runner = Duel::Runner.new(config, settings(runtime:, **set), "base", out: StringIO.new)
+      runner.instance_variable_set(:@dir, tmpdir)
+      given = {"baseline" => nil, "candidate" => own}.to_h { |name, its| [name, Duel::Side.new(name, tmpdir, nil, {"OWN" => "1"}, nil, its)] }
+      stub(runner, :sides, -> { given }) { runner.send(:prepare) }.values
+    end
+    runtime = Duel::Runtime.new("r", ruby: ruby, env: {"A" => "r"})
+    sides = prepared.call(runtime, ruby: other)
+
+    assert_equal [[ruby, "rubyr", "r", "r", "1", runtime]] * 2,
+      sides.map { |side| [side.ruby, side.engine, *side.env.values_at("A", "DUEL_RUNTIME", "OWN"), side.runtime] }
+    own = Duel::Runtime.new("own", env: {"A" => "own"})
+
+    assert_equal [[ruby, "r"], [other, "own"]], prepared.call(runtime, own).map { |side| [side.ruby, side.env.fetch("A")] }
+    assert_equal ["1", "1"], prepared.call(Duel::Runtime.new("jit", ruby: ruby, jit: :yjit)).map { |side| side.env["RUBY_YJIT_ENABLE"] }
+    assert_equal [[other, "other", nil]] * 2, prepared.call(nil).map { |side| [side.ruby, side.engine, side.env["DUEL_RUNTIME"]] }
+  end
+
+  # Its options are its workers' alone, not what prepares the version's.
+  # (Those that this Ruby reads.)
+  def test_the_runtimes_options
+    variable = Duel::Runtime::OPTIONS.fetch(RUBY_ENGINE)
+    config = Duel::Config.new(candidate)
+    seen = []
+    config.prepare(:version) { |version| (seen << version.env[variable]) && {variable => "-W1"} }
+    runner = Duel::Runner.new(config, settings(runtime: Duel::Runtime.new("r", options: "-W0")), "base", out: StringIO.new)
+    runner.instance_variable_set(:@dir, tmpdir)
+    sides = runner.send(:prepare).values
+
+    assert_equal [["-W1", "-W1 -W0", "-W2 -W0"]] * 2,
+      sides.map { |side| [side.env, side.with_options, side.with_options({variable => "-W2"})].map { |env| env.fetch(variable) } }
+    assert_equal [nil, nil], seen
+    side = Duel::Side.new("baseline", tmpdir, nil, {"A" => "1"}, "ruby")
+
+    assert_equal({"A" => "1"}, side.with_options, "without a runtime")
+  end
+
+  # A collector that they choose is checked before any worker starts.
+  def test_a_runtimes_collector
+    runtime = Duel::Runtime.new("r", options: "-J-XX:+UseG1GC")
+    side = Duel::Side.new("baseline", tmpdir, "/jruby", {}, "jruby", runtime)
+    config = Duel::Config.new(candidate)
+    given = []
+    stub(Duel::Rubies, :worker_environment, ->(env, *, **) { given << env }) do
+      Duel::Runner.new(config, settings, "base", out: StringIO.new).send(:check_gc, side)
+    end
+
+    assert_includes given.first.fetch("JRUBY_OPTS"), "-J-XX:+UseG1GC"
+  end
+
+  def test_says_the_runtime
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      _, out, = run_duel(workers, runtime: Duel::Runtime.new("plain"))
+
+      assert_equal "  on the runtime plain: #{RUBY_DESCRIPTION}", out.lines(chomp: true)[1]
+    end
+  end
+
+  # One that only the baseline defines isn't measured, and one that only
+  # the candidate does is, as new.
+  def test_benchmarks_that_one_version_defines
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.benchmark("old", only: "baseline")
+      workers.benchmark("new", only: "candidate")
+      workers.broken["candidate"] = {"a.rb" => "why"}
+      results, _, runner = run_duel(workers)
+
+      assert_equal %w[a new], results.map(&:name)
+      assert_equal({"baseline" => ["old"], "candidate" => ["new"]}, runner.only_on)
+      assert_equal({"baseline" => {}, "candidate" => {"a.rb" => "why"}}, runner.broken)
+    end
   end
 
   # What nothing set is the default of the Rubies the versions run on: a

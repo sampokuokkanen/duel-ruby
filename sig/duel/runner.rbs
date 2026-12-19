@@ -277,6 +277,9 @@ module Duel
     # Says what the run measures, as it starts.
     def announce: (Array[String] names) -> void
 
+    # Says which of the bundle's gems a runtime goes without.
+    def announce_gems: (Runtime runtime) -> void
+
     # What the run does with the results, once it has confirmed what
     # looked worse, before it reports.
     def conclude: (Array[Result] results, Array[String] names) -> void

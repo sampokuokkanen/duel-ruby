@@ -73,7 +73,7 @@ class RuntimeTest < DuelTest
   def test_options_that_cant_be
     {ruby: [:jruby, "a Ruby's version, or its path"], jit: ["yjit", "one of :none, :yjit, :zjit, :c1, :c2"],
      options: [[1], "a String, or a list of them"], env: [{"A" => 1}, "a Hash of Strings (or nil, to unset one)"],
-     java_home: [21, "a JVM's directory"], bundle: ["no", "true or false"]}.each do |option, (value, give)|
+     java_home: [21, "a JVM's directory"], bundle: ["no", "true, false or :pure_ruby"]}.each do |option, (value, give)|
       error = assert_raises(Duel::Error) { runtime(option => value) }
 
       assert_equal "the runtime r's #{option}: is #{value.inspect}: give #{give}", error.message
@@ -171,10 +171,29 @@ class RuntimeTest < DuelTest
   def test_bundled
     with_env("BUNDLE_GEMFILE" => "/Gemfile") do
       assert_equal "The runtime r loads the bundle: install it for that Ruby, or if it can't load Bundler, name the runtime in .duel.rb " \
-        "with bundle: false", runtime.bundled
-      assert_nil runtime(bundle: false).bundled
+        "with bundle: :pure_ruby, for the bundle's gems that are all Ruby, or false, for none", runtime.bundled
+      [false, :pure_ruby].each { |bundle| assert_nil runtime(bundle:).bundled }
     end
+
     with_env("BUNDLE_GEMFILE" => nil) { assert_nil runtime.bundled }
+  end
+
+  # Outside the bundle, with its gems that are all Ruby.
+  def test_the_bundles_pure_ruby_gems
+    set = {"RUBYOPT" => nil}
+    stub(Duel::Rubies, :unbundled, -> { set }) do
+      with_env("BUNDLE_GEMFILE" => "/Gemfile") { assert runtime(bundle: :pure_ruby).environment(RbConfig.ruby, "ruby").key?("RUBYOPT") }
+      with_env("BUNDLE_GEMFILE" => nil) do
+        assert_equal "the runtime r loads the bundle's gems (bundle: :pure_ruby), and there's no bundle: run bundle exec duel",
+          assert_raises(Duel::Error) { runtime(bundle: :pure_ruby).environment(RbConfig.ruby, "ruby") }.message
+        assert runtime(bundle: false).environment(RbConfig.ruby, "ruby").key?("RUBYOPT")
+        refute runtime.environment(RbConfig.ruby, "ruby").key?("RUBYOPT")
+      end
+    end
+    stub(Duel::BundledGems, :of, ->(root) { [["#{root}/lib"], ["json"]] }) do
+      assert_equal [["/x/lib"], ["json"]], runtime(bundle: :pure_ruby).gems("/x")
+      [true, false].each { |bundle| assert_equal [[], []], runtime(bundle:).gems("/x") }
+    end
   end
 
   # What prepares a version runs without its options, and without those

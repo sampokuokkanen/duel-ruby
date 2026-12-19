@@ -50,6 +50,9 @@ module Duel
     # The files that couldn't be loaded, with why, by runtime.
     def unloaded: () -> Hash[String, Hash[String, String]]
 
+    # The bundle's gems that each runtime goes without, by its name.
+    def gems_left_out: () -> Hash[String, Array[String]]
+
     # How the error of a benchmark that failed on the baseline starts.
     ON_BASELINE: Regexp
 

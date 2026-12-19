@@ -1,0 +1,14 @@
+module Duel
+  # The runner's bundle, for a Ruby that can't run Bundler.
+  # @api private
+  module BundledGems
+    # The directories of those that are all Ruby, and the names of those
+    # left out.
+    def self.of: (String root, ?specs: Hash[String, Gem::BasicSpecification]) -> [Array[String], Array[String]]
+
+    # Whether a gem is all Ruby.
+    def self.pure?: (Gem::BasicSpecification spec) -> bool
+
+    def self.same?: (String one, String other) -> bool
+  end
+end

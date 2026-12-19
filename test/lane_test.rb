@@ -93,7 +93,7 @@ class LaneTest < DuelTest
       assert(given.all? { |resource_dir, _| File.dirname(resource_dir) == dir })
       assert_equal ["base-1", File.join(tmpdir, "base"), File.join(tmpdir, "candidate"), dir,
         {config_path: "/c/.duel.rb", env: {Duel::MODE => "duel", Duel::SIDE => "base", "A" => "base-1", "B" => "1", "C" => "2"}, timeout: 7.0,
-         ruby: RbConfig.ruby, engine: "ruby", gc: :between_samples}], workers.made.assoc("base-1")
+         ruby: RbConfig.ruby, engine: "ruby", gc: :between_samples, gems: []}], workers.made.assoc("base-1")
       assert_equal File.join(tmpdir, "candidate"), workers.made.assoc("head-2")[1]
       assert_equal labels, given.map(&:last).uniq.sort
       assert Dir.exist?(dir)
@@ -1548,6 +1548,17 @@ class LaneTest < DuelTest
 
     assert_equal "head-1 worker exited while loading", failed.call(nil)
     assert_equal "head-1 worker exited while loading. #{with_env("BUNDLE_GEMFILE" => "/Gemfile") { runtime.bundled }}", failed.call(runtime)
+  end
+
+  # Those of the project's bundle, whichever tree a version is in.
+  def test_the_gems_a_runtime_loads
+    with_fake_workers do |workers|
+      run = settings
+      each = sides(run).tap { |both| both.fetch("candidate").runtime = Duel::Runtime.new("pure", bundle: :pure_ruby) }
+      stub(Duel::BundledGems, :of, ->(root) { [["#{root}/gem"], ["json"]] }) { Duel::Lane.new(config, run, each, processes: 1).stop }
+
+      assert_equal({"base-1" => [], "head-1" => ["#{config.root}/gem"]}, workers.made.to_h { |label, *, options| [label, options.fetch(:gems)] })
+    end
   end
 
   # A runtime that asks for no JIT fails where its workers run one, which

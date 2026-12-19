@@ -368,7 +368,7 @@ module Duel
       worker = begin
         WorkerProcess.new(label, version.root, @sides.fetch("candidate").root, @dir,
           config_path: @settings.config_path, env: env, timeout: @settings.timeout, ruby: version.ruby, engine: version.engine,
-          gc: gc)
+          gc: gc, gems: version.runtime&.gems(@config.root)&.first || [])
       rescue Failed => e
         raise Failed, [e, version.runtime&.bundled].compact.join(". ")
       end

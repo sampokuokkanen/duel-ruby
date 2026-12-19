@@ -740,6 +740,13 @@ class RunnerTest < DuelTest
       _, out, = run_duel(workers, runtime: Duel::Runtime.new("plain"))
 
       assert_equal "  on the runtime plain: #{RUBY_DESCRIPTION}", out.lines(chomp: true)[1]
+      refute_includes out, "runs without"
+      _, out, = with_env("BUNDLE_GEMFILE" => "/Gemfile") do
+        stub(Duel::BundledGems, :of, ->(root) { [["/gems/a/lib"], [root.class.name, "racc"]] }) { run_duel(workers, runtime: Duel::Runtime.new("pure", bundle: :pure_ruby)) }
+      end
+
+      assert_equal "  pure runs without the bundle's gems that aren't all Ruby: String, racc", out.lines(chomp: true)[2]
+      assert_equal [["/gems/a/lib"]], workers.made.last(2).map { |*, options| options.fetch(:gems) }.uniq
     end
   end
 

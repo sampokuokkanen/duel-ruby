@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../duel"
+require_relative "bundled_gems"
 require_relative "control"
 require_relative "message"
 require_relative "process_sample"
@@ -49,8 +50,9 @@ module Duel
     # a worker (see Rubies.worker_environment), not given to the processes
     # it starts for a process benchmark (see #run): their boot is measured
     # as it is. It connects over a Unix socket, unless +unix+ is false
-    # (see Control). +gc+ is Config#gc.
-    def initialize(label, root, candidate_root, dir, config_path:, env:, timeout:, ruby:, engine:, gc:, unix: Control::UNIX)
+    # (see Control). +gc+ is Config#gc. +gems+ are directories to load
+    # from after Duel's own (see Runtime#gems).
+    def initialize(label, root, candidate_root, dir, config_path:, env:, timeout:, ruby:, engine:, gc:, gems: [], unix: Control::UNIX)
       @label = label
       @timeout = timeout
       @root = root
@@ -59,13 +61,14 @@ module Duel
       @ruby = ruby
       @engine = engine
       @gc = gc
+      @gems = gems
       server, control = Control.listen(File.join(dir, "#{label}.sock"), unix: unix)
       # (A nil config_path is left out. And the worker gets no other
       # worker's connection: TruffleRuby's sockets aren't close-on-exec,
       # and one left open in another worker would keep it from ending.)
       worker_env = Rubies.worker_environment(env, engine, gc: gc)
       @child = Spawn::STARTER.started(worker_env, [*Rubies.launch(ruby, engine, worker_env),
-        *WorkerProcess.load_path(ruby).flat_map { |lib| ["-I", lib] }, "-r", "duel/worker", "-e", "Duel::Worker.main(*ARGV)", root,
+        *(WorkerProcess.load_path(ruby) + gems).flat_map { |lib| ["-I", lib] }, "-r", "duel/worker", "-e", "Duel::Worker.main(*ARGV)", root,
         candidate_root, control, *[config_path].compact], close_others: true)
       hello = greeted(server, control)
       @benchmarks = hello.fetch("benchmarks").to_h { |b| [b.fetch("name"), b] }
@@ -108,7 +111,7 @@ module Duel
       code = process.fetch("code") #: String
       # (This worker's copies of its version's native extensions first,
       # where it has them: see Lane.copy_native.)
-      libs = [@env[Config::NATIVE_COPIES], File.join(@root, "lib")].compact
+      libs = [@env[Config::NATIVE_COPIES], File.join(@root, "lib"), *@gems].compact
       command = process.fetch("command") || [*(@launch ||= Rubies.launch(@ruby, @engine, @env)), *libs.flat_map { |lib| ["-I", lib] }, "-e", code]
       runs = @runs ||= ProcessSample.new(@label, env: @env, chdir: @root, log: File.join(@dir, "#{@label}.log"), timeout: @timeout)
       runs.run(command)

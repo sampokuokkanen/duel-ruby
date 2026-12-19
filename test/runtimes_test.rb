@@ -212,6 +212,24 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # What one goes without, as it can't run Bundler.
+  def test_the_gems_left_out
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      config = "Duel.configure { |c| [c.runtime(:first), c.runtime(:pure, bundle: :pure_ruby)] }"
+      # (The project's, whichever tree is measured.)
+      of = ->(root) { [["#{File.realpath(root)}/gem"], ["json", File.basename(root)]] }
+      run = ->(*argv) { stub(Duel::BundledGems, :of, of) { with_env("BUNDLE_GEMFILE" => "/Gemfile") { runtimes(*argv, config:) } } }
+      _, out, json, markdown = run.call("--candidate", tmpdir)
+
+      assert_includes out, "  pure: #{RUBY_DESCRIPTION}\n  pure runs without the bundle's gems that aren't all Ruby: json, project\n  a "
+      assert_equal({"first" => [], "pure" => %w[json project]}, json.fetch("runtimes").first.fetch("gems_left_out"))
+      assert_operator markdown, :end_with?, "\n- pure runs without the bundle's gems that aren't all Ruby: json, project\n"
+      assert_equal [["base", []], ["head", ["#{@root}/gem"]]], workers.made.map { |label, *, options| [label[0, 4], options.fetch(:gems)] }.uniq.sort
+      assert_includes run.call("pure", "first")[1], "\n  pure runs without the bundle's gems", "the first, too"
+    end
+  end
+
   # A file that doesn't load on one of the two leaves out what only the
   # other defines.
   def test_a_file_that_one_runtime_cant_load

@@ -32,12 +32,22 @@ class Thread::Backtrace::Location
 end
 
 class Gem::BasicSpecification
+  def name: () -> String
+
   # What WorkerProcess.load_path reads of a loaded gem (a
   # Gem::Specification, with its dependencies), which RBS's core leaves
   # out.
   def full_require_paths: () -> Array[String]
 
   def runtime_dependencies: () -> Array[Gem::Dependency]
+
+  def full_gem_path: () -> String
+
+  def extensions: () -> Array[String]
+
+  def default_gem?: () -> bool
+
+  def platform: () -> (String | Gem::Platform)
 end
 
 class Gem::Dependency
@@ -125,4 +135,8 @@ class Thread
   # out.
   def self.handle_interrupt: [T] (Hash[Module, Symbol] hash) { () -> T } -> T
                            | ...
+end
+
+class Gem::Platform
+  RUBY: String
 end

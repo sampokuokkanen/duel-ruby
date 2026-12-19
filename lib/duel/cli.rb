@@ -208,6 +208,7 @@ module Duel
       settings.pushed = variable("GITHUB_REF_NAME", "CI_COMMIT_BRANCH", "BUILDKITE_BRANCH") if pushed? && from_event?(settings)
       target = variable("GITHUB_BASE_REF", "CI_MERGE_REQUEST_TARGET_BRANCH_NAME", "BUILDKITE_PULL_REQUEST_BASE_BRANCH")
       settings.target = "origin/#{target}" if target && pull_request?
+      settings.target_commit = pull_request&.dig("base", "sha")
       settings.accepted = variable("DUEL_ACCEPTED")
       # (Where Duel finds what a label accepted since the last release, on
       # a schedule: see Baseline#merged_accepted.)

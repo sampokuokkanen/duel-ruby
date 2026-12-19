@@ -28,7 +28,7 @@ module Duel
 
     def names: () -> Array[String]
 
-    def means: () -> Array[Float?]
+    def means: () -> Array[GeometricMean?]
 
     def notes: () -> Array[String]
 

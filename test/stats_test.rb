@@ -186,6 +186,17 @@ class StatsTest < DuelTest
     assert_in_delta(1.0, Stats.shift(bases, candidates))
   end
 
+  # Student's t, as its tables have it, with degrees of freedom that aren't
+  # whole too, and the normal distribution's from MOST_FREEDOM on.
+  def test_students_t
+    {[0.99, 1] => 63.657, [0.95, 1] => 12.706, [0.99, 4] => 4.6041, [0.95, 8] => 2.3060, [0.95, 59] => 2.0010, [0.5, 2] => 0.8165,
+     [0.95, 4.5] => 2.6589, [0.99, 1000] => 2.5808}.each do |(confidence, freedom), t|
+      assert_in_delta t, Stats.students_t(confidence, freedom), t * 1e-4, "#{confidence} with #{freedom}"
+    end
+    assert_in_delta 2.5808, Stats.students_t(0.99, 1e9), 1e-4
+    assert_in_delta 0.0, Stats.students_t(0.0, 4)
+  end
+
   # Each distribution is found once, so many workers take no time: a
   # lane of 32 of each, say, or across the board, several lanes'.
   def test_many_workers_quickly

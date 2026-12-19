@@ -54,6 +54,9 @@ module Duel
       # Each version's CPU time per iteration, in nanoseconds.
       attr_reader per_iteration: Hash[String, Integer]
 
+      # The resident memory of each worker, by its label.
+      attr_reader resident: Hash[String, Integer]
+
       def initialize: () -> void
 
       # A benchmark, whose measures are the block's, or by default CPU
@@ -117,6 +120,10 @@ module Duel
         def jit: () -> String?
 
         def request: (String op, String? name, **untyped args) -> untyped
+
+        def resident: () -> Integer
+
+        def kill: () -> void
 
         def sample: (String name, Integer n, ?runs: Integer, ?count: bool) -> untyped
 

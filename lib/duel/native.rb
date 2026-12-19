@@ -93,19 +93,21 @@ module Duel
 
       # The same call, for resident memory alone: where the instructions
       # aren't counted (a virtual machine's, say), the memory is.
-      def self.memory(platform: Platform::OS, rusage: nil)
+      # Of the process +pid+, or of this one.
+      def self.memory(platform: Platform::OS, rusage: nil, pid: nil)
         return unless platform.include?("darwin")
 
         rusage ||= Native.function("proc_pid_rusage", %i[INT INT VOIDP], :INT)
-        reader = new(rusage)
+        reader = new(rusage, pid: pid)
         reader if reader.resident.positive?
       rescue Fiddle::DLError # no such function
         nil
       end
 
-      def initialize(rusage)
+      def initialize(rusage, pid:)
         super("process")
         @rusage = rusage
+        @pid = pid
         # (A String of its own: Fiddle passes its bytes, for the call to
         # fill in place.)
         @buffer = "\0".b * SIZE
@@ -118,7 +120,7 @@ module Duel
       private
 
       def field(offset)
-        @rusage.call(Process.pid, RUSAGE_INFO_V4, @buffer)
+        @rusage.call(@pid || Process.pid, RUSAGE_INFO_V4, @buffer)
         @buffer.unpack1("Q", offset: offset)
       end
     end
@@ -271,6 +273,9 @@ module Duel
 
         def cycles = @cycles.read
 
+        # Its working set now, in bytes, or nil.
+        def resident = @memory.resident
+
         # Its peak working set, in bytes, or nil.
         def peak = @memory.peak
 
@@ -325,6 +330,8 @@ module Duel
       # pages need, which would take Etc, a gem a worker would load before
       # its version.)
       STATUS = "/proc/self/status"
+      # Where Linux has every process's.
+      PROC = "/proc"
       # What reads resident memory where there's no /proc: macOS's
       # counter, or Windows's, or nil. Opened as resident memory is first
       # read, as opening it loads Fiddle.
@@ -339,10 +346,34 @@ module Duel
       # From /proc (Linux), else from macOS's or Windows's reader, else
       # nil.
       def self.resident(status: STATUS, reader: opened_reader)
-        return reader&.resident unless File.readable?(status)
+        File.readable?(status) ? Status.new(status).resident : reader&.resident
+      end
 
-        kb = File.read(status)[/^VmRSS:\s+(\d+) kB$/, 1] #: String
-        Integer(kb) * 1024
+      # What reads the resident memory of the process +pid+ (its #resident,
+      # in bytes, or nil), as .resident reads this one's: from +proc+, else
+      # macOS's or Windows's own way, else nil. (On Windows, by a handle that
+      # stays open until this process ends: a run opens one a worker.)
+      def self.reader(pid, proc: PROC, fiddle: FIDDLE)
+        status = File.join(proc, pid.to_s, "status")
+        return Status.new(status) if File.readable?(status)
+
+        MacOS.memory(pid: pid) || (Windows::Spawned.open(pid) if Platform::WINDOWS) if fiddle
+      end
+
+      # A process's status, as Linux's /proc has it, at +path+.
+      class Status
+        def initialize(path)
+          @path = path
+        end
+
+        # Its resident memory, or nil once it's gone (or its process is
+        # ending, with no memory left).
+        def resident
+          kb = File.read(@path)[/^VmRSS:\s+(\d+) kB$/, 1]
+          Integer(kb) * 1024 if kb
+        rescue SystemCallError
+          nil
+        end
       end
 
       # The memory a benchmark's peak is measured in (see MemorySample),

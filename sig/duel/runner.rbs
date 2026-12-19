@@ -114,19 +114,24 @@ module Duel
     attr_accessor by_engine: Array[Symbol]
     # What the versions run on (--runtime), or nil.
     attr_accessor runtime: Runtime?
+    # The most gigabytes the workers may take (--memory-limit), or nil.
+    attr_accessor memory_limit: Float?
 
     def self.new: (?String? base, ?String? base_dir, ?String? candidate_dir, ?Regexp filter, ?Integer jobs,
                    ?Integer processes, ?Float limit, ?Float confidence, ?Float? warm, ?bool force, ?String? config_path,
                    ?Float timeout, ?Config::ruby ruby, ?String? pushed,
                    ?String? target, ?Float time_limit, ?String? accepted, ?String? repository, ?Array[:jobs | :processes] fit, ?Float confirm_gap,
-                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime) -> instance
+                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit) -> instance
                 | (?base: String?, ?base_dir: String?, ?candidate_dir: String?, ?filter: Regexp, ?jobs: Integer,
                    ?processes: Integer, ?limit: Float, ?confidence: Float, ?warm: Float?, ?force: bool,
                    ?config_path: String?, ?timeout: Float, ?ruby: Config::ruby, ?pushed: String?,
                    ?target: String?, ?time_limit: Float, ?accepted: String?, ?repository: String?, ?fit: Array[:jobs | :processes], ?confirm_gap: Float,
-                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?) -> instance
+                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?) -> instance
 
     def self.defaults: () -> Settings
+
+    # The most bytes the run's workers may take at once, or nil.
+    def most_memory: () -> Integer?
   end
 
   # One version as a run has it: its tree, the Ruby its processes run on,
@@ -339,9 +344,6 @@ module Duel
     # or nil.
     def lower: (Integer pairs) -> String?
 
-    # +bytes+ in gigabytes, to a tenth.
-    def gigabytes: (Integer bytes) -> String
-
     def with_lanes: [T] () { (Array[Lane?] lanes) -> T } -> T
 
     def judge_across: (Array[Result] results, Array[String] names) -> Hash[String, Across::verdict]
@@ -364,6 +366,10 @@ module Duel
     def measuring: () -> Measuring
 
     def measure_all: (Array[Lane?] lanes, Array[String] names, ?again: bool) -> Array[Result]
+
+    # Measures +name+ on the +i+th of +lanes+, or on new workers, where
+    # its own take too much memory.
+    def compare_on: (Array[Lane?] lanes, Integer i, String name) -> Result
 
     # The +i+th of +lanes+, opened where it's gone.
     def lane: (Array[Lane?] lanes, Integer i) -> Lane

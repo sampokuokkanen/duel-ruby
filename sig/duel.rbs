@@ -11,6 +11,10 @@ module Duel
   class Failed < Error
   end
 
+  # @api private
+  class TooMuchMemory < Failed
+  end
+
   class TimeUp < Error
   end
 

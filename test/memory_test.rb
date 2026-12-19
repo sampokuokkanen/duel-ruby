@@ -31,6 +31,10 @@ class MemoryTest < DuelTest
 
   def available(vm_stat: nil) = Duel::Memory.available(root: tmpdir, vm_stat: -> { vm_stat }, windows: -> {})
 
+  def test_gigabytes
+    assert_equal %w[1.0 2.5 0.1], [1 << 30, 5 << 29, 100 << 20].map { |bytes| Duel::Memory.gigabytes(bytes) }
+  end
+
   # Linux's MemAvailable, in bytes.
   def test_linux
     write("proc/meminfo", MEMINFO)

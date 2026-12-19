@@ -28,6 +28,11 @@ module Duel
   # @api private
   class TimeUp < Error; end
 
+  # A benchmark's workers took more memory than they may (see
+  # MemoryWatch).
+  # @api private
+  class TooMuchMemory < Failed; end
+
   # The hooks, which run code around a benchmark's samples: in .duel.rb
   # (Config#setup, say), at the top of a file of benchmarks (DSL#setup),
   # or as an option of one benchmark (DSL#duel's setup:). Where several

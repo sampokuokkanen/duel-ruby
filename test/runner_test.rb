@@ -152,6 +152,22 @@ class RunnerTest < DuelTest
     end
   end
 
+  # In what --memory-limit says, if it's less than what's available. (3.5
+  # GB is two pairs of 1.25 GB, and RESERVE isn't taken from it.)
+  def test_fits_the_memory_limit
+    with_fake_workers do |workers|
+      lines, run, = fitted(workers, [16 * GB, 15 * GB], memory_limit: 2.5)
+
+      assert_equal [1, 2], [run.jobs, run.processes]
+      assert_includes lines.first, "of 2.5 GB available, so to fit: 1 benchmark at a time (not 2)"
+      lines, run, = fitted(workers, [3 * GB, 2 * GB], memory_limit: 64)
+
+      assert_equal [1, 1], [run.jobs, run.processes], "more than there is"
+      assert_includes lines.first, "of 3.0 GB available"
+      assert_equal [nil, 1 << 29, 1], [nil, 0.5, 1e-9].map { |limit| settings(memory_limit: limit).most_memory }
+    end
+  end
+
   # As many workers as fit, and never none.
   def test_at_least_one_worker
     with_fake_workers do |workers|
@@ -329,8 +345,8 @@ class RunnerTest < DuelTest
     with_fake_workers do |workers|
       _, run, readings = fitted(workers, [16 * GB], fit: [])
 
-      assert_equal [[2, 8], [16 * GB], 32], [[run.jobs, run.processes], readings, workers.made.size],
-        "memory not read, nor workers started for it"
+      assert_equal [[2, 8], 32], [[run.jobs, run.processes], workers.made.size], "no workers started for it"
+      assert_empty readings, "read only as it measures, for what they may take (see MemoryWatch)"
       workers.made.clear
       _, run, = fitted(workers, [nil])
 
@@ -747,6 +763,29 @@ class RunnerTest < DuelTest
 
       assert_equal "  pure runs without the bundle's gems that aren't all Ruby: String, racc", out.lines(chomp: true)[2]
       assert_equal [["/gems/a/lib"]], workers.made.last(2).map { |*, options| options.fetch(:gems) }.uniq
+    end
+  end
+
+  # A benchmark whose workers take too much memory is measured again on new
+  # ones, if they'd measured another before it, whose garbage may be what
+  # they hold, and fails if they take too much of their own.
+  def test_workers_that_take_too_much_memory
+    with_fake_workers do |workers|
+      taken = Hash.new(0)
+      {"a" => 400, "b" => 700, "c" => 1200, "d" => 1}.each do |name, megabytes|
+        workers.benchmark(name) do |_, n, label|
+          started = workers.made.count { |made, *| made == label }
+          taken[[label, started, name]] = megabytes << 20
+          workers.resident[label] = taken.sum { |(of, start, _), bytes| (of == label && start == started) ? bytes : 0 } / 2
+          {"timed" => {"cpu" => n * 100_000}, "counted" => {}, "heap" => 0}
+        end
+      end
+      results, = run_duel(workers, jobs: 1, processes: 1, memory_limit: 1)
+
+      assert_equal [nil, nil, "Duel::TooMuchMemory: its workers take 1.2 GB, more than the 1.0 GB they may", nil],
+        results.map { |result| result.error&.partition(" (")&.first }
+      assert_equal 4, workers.made.count { |label, *| label == "head-1" }, "b and c each started new ones, and so did d, after c failed"
+      assert_equal 4, workers.log.count(%w[head-1 stop])
     end
   end
 

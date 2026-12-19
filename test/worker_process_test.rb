@@ -11,7 +11,7 @@ class WorkerProcessTest < DuelTest
 
   HELLO = {"benchmarks" => [{"name" => "a", "n" => 1}, {"name" => "b", "n" => 2}], "records" => {"ranks" => {"r" => {"order" => %w[x y], "left_out" => {}}}}, "metrics" => [{"name" => "cpu"}],
            "memory" => true, "profiler" => false, "jit" => nil, "ruby" => "ruby 9.9", "extensions" => {"x.so" => "/x.so"}, "twice" => {"y.so" => ["/a/y.so", "/b/y.so"]},
-           "foreign" => ["/c/lib/z.rb"], "gem_dirs" => ["/gems/"], "broken" => {"a.rb" => "why"}}.freeze
+           "foreign" => ["/c/lib/z.rb"], "gem_dirs" => ["/gems/"], "broken" => {"a.rb" => "why"}, "pid" => Process.pid}.freeze
 
   def setup
     super
@@ -170,6 +170,63 @@ class WorkerProcessTest < DuelTest
     stub(Duel::ProcessSample, :new, ->(*) { runs }) { worker.run({"command" => nil, "code" => "1"}) }
 
     assert_equal [RbConfig.ruby, "-I", "/lane/head-1.native", "-I", "/base/lib", "-e", "1"], made.first.last(7)
+  end
+
+  # Of the process that said hello, which may not be the one started.
+  def test_its_resident_memory
+    read = []
+    reader = Struct.new(:resident).new(4096)
+    worker = stub(Duel::Native::Memory, :reader, ->(pid) { (read << pid) && reader }) { worker_process(hello: HELLO.merge("pid" => 42)) }
+
+    assert_equal [[42], 4096], [read, worker.resident]
+    assert_nil stub(Duel::Native::Memory, :reader, ->(_) {}) { worker_process }.resident, "where it can't be told"
+  end
+
+  # The block is called as it waits, every LOOK seconds, not for a reply
+  # that's there by then.
+  def test_looking_as_it_waits
+    worker = worker_process(timeout: 3.0) { |request| sleep(request.fetch("name").to_f) && {"ok" => true} }
+    looks = 0
+    with_constants(Duel::WorkerProcess, LOOK: 0.2) do
+      assert_equal({"ok" => true}, worker.request("sample", "0.5") { looks += 1 })
+      assert_equal 2, looks
+      worker.request("sample", "0") { looks += 1 }
+
+      assert_equal 2, looks
+      assert_equal({"ok" => true}, worker.request("sample", "0.3"), "with no block")
+    end
+    error = assert_raises(RuntimeError) { with_constants(Duel::WorkerProcess, LOOK: 0.05) { worker.request("sample", "1") { raise "enough" } } }
+
+    assert_equal "enough", error.message
+  end
+
+  # However often it looks, it waits its timeout, and no longer.
+  def test_hung_as_it_looks
+    worker = worker_process(timeout: 0.3) { sleep }
+    looks = 0
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    error = with_constants(Duel::WorkerProcess, LOOK: 0.1) { assert_raises(Duel::Failed) { worker.request("sample", "a") { looks += 1 } } }
+
+    assert_equal "head-1 worker didn't answer within 0.3s (killed: a benchmark that hangs?)", error.message
+    assert_includes 1..3, looks
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+  end
+
+  # A timeout shorter than LOOK, too.
+  def test_hung_before_it_looks
+    worker = worker_process(timeout: 0.2) { sleep }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    with_constants(Duel::WorkerProcess, LOOK: 30.0) { assert_raises(Duel::Failed) { worker.request("sample", "a") } }
+
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 3
+  end
+
+  def test_killing_it
+    worker = worker_process
+    worker.kill
+
+    refute_predicate @waiters.last, :alive?
   end
 
   # What a runtime has it load besides (see Duel::Runtime#gems) comes

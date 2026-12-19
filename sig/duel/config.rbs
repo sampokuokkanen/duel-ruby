@@ -49,6 +49,7 @@ module Duel
     @processes: Integer?
     @timeout: Float?
     @time_limit: Float?
+    @memory_limit: Float?
     @warm: Float?
     @metrics: Array[singleton(Metric)]
     @in_workers: Array[^(Stops stops) -> void]
@@ -176,6 +177,10 @@ module Duel
     # The most seconds a run measures for (--time-limit), or nil.
     attr_reader time_limit: Float?
     def time_limit=: (Numeric? seconds) -> void
+
+    # The most gigabytes the workers may take (--memory-limit), or nil.
+    attr_reader memory_limit: Float?
+    def memory_limit=: (Numeric? gigabytes) -> void
 
     # The seconds each benchmark warms up for (--warm), or nil.
     attr_reader warm: Float?

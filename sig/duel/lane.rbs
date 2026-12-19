@@ -102,6 +102,11 @@ module Duel
     # Measures one benchmark on both versions.
     def compare: (String name) -> Result
 
+    @watch: MemoryWatch
+
+    # How many benchmarks it has started to measure.
+    attr_reader compared: Integer
+
     # Profiles of the benchmark on each version, or nil without StackProf.
     def profile: (String name, Integer n) -> Hash[String, Profile::profile]?
 

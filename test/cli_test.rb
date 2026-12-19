@@ -119,6 +119,7 @@ class CLITest < DuelTest
               --processes N                Worker processes per version (default: c.processes, or #{Duel::PROCESSES}, as many as fit in memory)
               --timeout SECONDS            Most a worker may take to load or answer (default: c.timeout, or #{Duel::TIMEOUT.round})
               --time-limit SECONDS         Most a run measures for, then fails what's unmeasured or looks worse (default: c.time_limit, or 7200)
+              --memory-limit GB            Most memory the workers may take, then stops a benchmark that takes more (default: c.memory_limit, or what's free)
               --limit RATIO                Ratio above which a timing is slower (default: c.limit, or 1.02)
               --confidence LEVEL           Confidence of every interval (default: c.confidence, or 0.99)
               --warm SECONDS               Warm-up per benchmark, in seconds (default: c.warm, or until steady, up to 60 on JRuby and TruffleRuby, 10 with YJIT or ZJIT on, else 0)
@@ -395,11 +396,11 @@ class CLITest < DuelTest
   def test_the_environment
     env = {"DUEL_BASE" => "v1", "DUEL_CANDIDATE" => "new", "DUEL_FILTER" => "run", "DUEL_FORCE" => "1", "DUEL_RUBY" => "version-file", "DUEL_LIMIT" => "1.05",
            "DUEL_CONFIDENCE" => "0.995", "DUEL_JOBS" => "3", "DUEL_PROCESSES" => "7", "DUEL_TIMEOUT" => "30", "DUEL_TIME_LIMIT" => "60",
-           "DUEL_WARM" => "2"}
+           "DUEL_WARM" => "2", "DUEL_MEMORY_LIMIT" => "8"}
     s = cli(env: env).parse
 
-    assert_equal ["v1", "new", /run/, true, :version_file, 1.05, 0.995, 3, 7, 30.0, 60.0, 2.0],
-      [s.base, s.candidate_dir, s.filter, s.force, s.ruby, s.limit, s.confidence, s.jobs, s.processes, s.timeout, s.time_limit, s.warm]
+    assert_equal ["v1", "new", /run/, true, :version_file, 1.05, 0.995, 3, 7, 30.0, 60.0, 8.0, 2.0],
+      [s.base, s.candidate_dir, s.filter, s.force, s.ruby, s.limit, s.confidence, s.jobs, s.processes, s.timeout, s.time_limit, s.memory_limit, s.warm]
     assert_equal ["v2", 8], cli("--base", "v2", "--processes", "8", env: env).parse.then { |t| [t.base, t.processes] }, "options win"
     assert_nil cli(env: {"DUEL_BASE" => ""}).parse.base, "empty is unset"
   end

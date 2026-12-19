@@ -6,6 +6,8 @@ require_relative "support/fake_workers"
 # A lane's workings, with its worker processes faked (see FakeWorkers):
 # every measure is exact, so every decision is too.
 class LaneTest < DuelTest
+  GB = 1 << 30
+
   cover "Duel::Lane*"
   cover "Duel::Measuring*"
   cover "Duel::Side*"
@@ -1532,6 +1534,53 @@ class LaneTest < DuelTest
       run = settings
 
       assert_equal({"baseline" => {"a.rb" => "why"}, "candidate" => {}}, Duel::Lane.new(config, run, sides(run), processes: 1).broken)
+    end
+  end
+
+  # A worker that takes too much memory, over what the lane's may, is
+  # killed, as it may still be at its sample, and the benchmark fails of
+  # that, not of what came of it.
+  def test_too_much_memory
+    with_fake_workers do |workers|
+      workers.resident.replace("base-1" => GB / 4, "head-1" => GB / 4)
+      workers.benchmark("a") do |_, n, label|
+        workers.resident["head-1"] = 2 * GB if label == "head-1"
+        {"timed" => {"cpu" => n * 100_000}, "counted" => {}, "heap" => 0}
+      end
+      l = lane(workers, processes: 1, jobs: 2, memory_limit: 4)
+
+      assert_equal 0, l.compared
+      workers.fail("head-1", "teardown")
+      error = assert_raises(Duel::TooMuchMemory) { l.compare("a") }
+
+      assert_equal "its workers take 2.2 GB, more than the 2.0 GB they may (head-1 alone takes 2.0 GB)", error.message[/\A.*?\)/], "of 4 GB, its share"
+      assert_equal 1, l.compared
+      assert_equal [%w[head-1 kill]], workers.log.select { |entry| entry.last == "kill" }
+      l.stop
+    end
+  end
+
+  # Where nothing says, by what's available, for each of the jobs.
+  def test_what_its_workers_may_take
+    with_fake_workers do |workers|
+      workers.resident.replace("base-1" => 10, "head-1" => 10)
+      l = lane(workers, processes: 1, jobs: 2)
+
+      assert_equal 20 + 500, stub(Duel::Memory, :available, -> { 1000 }) { l.instance_variable_get(:@watch).limit }
+      l.stop
+    end
+  end
+
+  # As it waits for a sample, too.
+  def test_watches_a_long_sample
+    with_fake_workers do |workers|
+      l = lane(workers, processes: 1, memory_limit: 1)
+      worker = l.instance_variable_get(:@candidates).first
+      worker.define_singleton_method(:request) { |*, **, &looking| [looking.call, raise("not stopped")] }
+      workers.resident["head-1"] = 2 * GB
+
+      assert_raises(Duel::TooMuchMemory) { l.send(:ask, worker, "sample", "a", n: 1) }
+      l.stop
     end
   end
 

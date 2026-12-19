@@ -239,7 +239,7 @@ option's name, for `--base`, `--candidate`, `--filter`, `--ruby`,
 | `DUEL_FILTER` | `--filter` |
 | `DUEL_RUBY` | `--ruby` |
 | `DUEL_RUNTIME` | `--runtime` |
-| `DUEL_LIMIT`, `DUEL_CONFIDENCE`, `DUEL_JOBS`, `DUEL_PROCESSES`, `DUEL_TIMEOUT`, `DUEL_TIME_LIMIT`, `DUEL_WARM` | `--limit`, `--confidence`, `--jobs`, `--processes`, `--timeout`, `--time-limit`, `--warm` |
+| `DUEL_LIMIT`, `DUEL_CONFIDENCE`, `DUEL_JOBS`, `DUEL_PROCESSES`, `DUEL_TIMEOUT`, `DUEL_TIME_LIMIT`, `DUEL_MEMORY_LIMIT`, `DUEL_WARM` | `--limit`, `--confidence`, `--jobs`, `--processes`, `--timeout`, `--time-limit`, `--memory-limit`, `--warm` |
 | `DUEL_FORCE=1` (or `true`) | `--force` (`0` or `false` is off, and anything else fails) |
 
 An option on the command line takes precedence over its variable,

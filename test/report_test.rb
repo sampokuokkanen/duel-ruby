@@ -45,7 +45,7 @@ class ReportTest < DuelTest
 
     assert_equal({"schema" => 2, "duel_version" => Duel::VERSION, "status" => "failed", "exit" => 1, "passed_anyway" => nil, "message" => nil,
                   "settings" => {"confidence" => 0.99, "limit" => 1.02, "filter" => "", "jobs" => 1, "processes" => 3, "timeout" => Duel::TIMEOUT,
-                                 "time_limit" => 1800.0, "warm" => 0.0, "force" => false, "runtime" => nil}}, head)
+                                 "time_limit" => 1800.0, "memory_limit" => nil, "warm" => 0.0, "force" => false, "runtime" => nil}}, head)
     head = Duel::Report.head("error", 2, settings(filter: /a/), message: "duel: oops", kind: "check", passed_anyway: "fail_on")
 
     assert_equal [%w[schema duel_version status exit passed_anyway message settings kind], "duel: oops", "check", "fail_on", "a"],

@@ -6,6 +6,8 @@ module Duel
     # The kinds of pages macOS's vm_stat counts as available.
     MAC_PAGES: Array[String]
 
+    GIGABYTE: Integer
+
     # Where Linux's proc and sys are.
     ROOT: String
 
@@ -20,6 +22,9 @@ module Duel
 
     # The bytes in vm_stat's available pages, or nil.
     def self.mac: (String? output) -> Integer?
+
+    # +bytes+ in gigabytes, to a tenth.
+    def self.gigabytes: (Integer bytes) -> String
 
     # A file's contents, or nil.
     def self.read: (String path) -> String?

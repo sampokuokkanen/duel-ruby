@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   benchmarks to leave out what a runtime can't run.
 - A runtime with `bundle: false` runs outside the bundle, for a Ruby that
   can't run Bundler, or that the bundle isn't installed for.
+- Duel watches the memory that its workers take, and stops a benchmark
+  whose workers take more than the machine can spare, or more than the new
+  `--memory-limit` (`c.memory_limit`), in gigabytes.
 - A runtime with `bundle: :pure_ruby` runs outside the bundle too, and
   loads the bundle's gems that are all Ruby. The reports name the rest.
 - Benchmarks run on [ZRuby](https://github.com/tenderlove/zruby), outside

@@ -14,6 +14,8 @@ module Duel
     # without the system swapping: free, and cached but unused.
     MAC_PAGES = %w[free inactive speculative].freeze
 
+    GIGABYTE = 1 << 30
+
     # Where Linux's proc and sys are.
     ROOT = "/"
 
@@ -46,6 +48,9 @@ module Duel
         page = output&.[](/page size of (\d+) bytes/, 1) or return
         MAC_PAGES.sum { |kind| Integer(output[/^Pages #{kind}:\s+(\d+)\./, 1] || 0) } * Integer(page)
       end
+
+      # +bytes+ in gigabytes, to a tenth.
+      def gigabytes(bytes) = format("%.1f", bytes.fdiv(GIGABYTE))
 
       # A file's contents, or nil where there's none.
       def read(path) = (File.read(path) if File.file?(path))

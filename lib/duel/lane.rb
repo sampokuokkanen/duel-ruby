@@ -5,6 +5,7 @@ require "tmpdir"
 require_relative "../duel"
 require_relative "judging"
 require_relative "measuring"
+require_relative "memory_watch"
 require_relative "platform"
 require_relative "process_sample"
 require_relative "resource"
@@ -98,6 +99,8 @@ module Duel
       # (One version may be on JRuby, and the other on a CRuby with a JIT on.)
       @warm = settings.warm || [EngineDefaults.for(*sides.each_value.map(&:engine)).warm, (CRUBY_JIT_WARM if started.any?(&:jit))].compact.max
       check_builds
+      @compared = 0
+      @watch = MemoryWatch.new(every_worker, limit: settings.most_memory&.div(settings.jobs), jobs: settings.jobs)
       opened = true
     ensure
       # (An ensure, not a rescue: a thread killed as the lane opens, see
@@ -105,6 +108,9 @@ module Duel
       # Steep can't tell.)
       stop unless opened # steep:ignore FallbackAny
     end
+
+    # How many benchmarks it has started to measure (see #compare).
+    attr_reader :compared
 
     @ids = 0
     @ids_lock = Mutex.new
@@ -199,6 +205,7 @@ module Duel
     def compare(name)
       result = Result.new(name)
       started = monotonic
+      @compared += 1
       @asked = {}
       if process_of(name)
         measure_process(name, result)
@@ -215,6 +222,9 @@ module Duel
       result.seconds = monotonic - started
       result
     rescue Failed => e
+      # (Its worker was killed, so what's raised may be what that did.)
+      over = @watch.over
+      raise over if over
       raise unless @judging.tries_each?
 
       first = Lane.first_failure(e)
@@ -308,10 +318,18 @@ module Duel
 
     # What +worker+ replies to +op+ of +name+, with +args+, noted as asked
     # of it (see #runs?): once, with how many times in a row, as a warm-up
-    # asks for the same sample over and over.
+    # asks for the same sample over and over. The memory it takes is
+    # watched, after each sample and as a long one goes on (see
+    # MemoryWatch): past what it may take, the worker is killed, as it may
+    # still be at it.
     def ask(worker, op, name, **args)
       note(worker.label, op, args)
-      worker.request(op, name, **args)
+      reply = worker.request(op, name, **args) { @watch.check(worker) }
+      @watch.check(worker)
+      reply
+    rescue TooMuchMemory
+      worker.kill
+      raise
     end
 
     # A run of +process+ by +worker+ (see WorkerProcess#run), noted under

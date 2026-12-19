@@ -350,6 +350,50 @@ class NativeTest < DuelTest
     assert_equal 1, from_macos
   end
 
+  # Another process's, by its pid.
+  def test_the_resident_memory_of_another_process
+    FileUtils.mkdir_p(File.join(tmpdir, "42"))
+    status = File.join(tmpdir, "42", "status")
+    File.write(status, "VmHWM:\t 99 kB\nVmRSS:\t      25 kB\n")
+    reader = with_constants(Duel::Native::Memory, PROC: tmpdir) { Duel::Native::Memory.reader(42) }
+
+    assert_equal 25 * 1024, reader.resident
+    File.write(status, "State:\tZ (zombie)\n")
+
+    assert_nil reader.resident, "ended, not yet waited for"
+    File.delete(status)
+
+    assert_nil reader.resident, "gone"
+    assert_nil Duel::Native::Memory.reader(Process.pid, proc: tmpdir, fiddle: false)
+  end
+
+  def test_the_resident_memory_of_another_process_without_proc
+    asked = []
+    rusage = lambda do |pid, _, buffer|
+      asked << pid
+      buffer[Duel::Native::MacOS::RESIDENT, 8] = [4096].pack("Q")
+    end
+    reader = stub(Duel::Native, :function, ->(*) { rusage }) { macos { Duel::Native::Memory.reader(42, proc: tmpdir) } }
+
+    assert_equal [4096, [42]], [reader.resident, asked.uniq]
+    spawned = ->(pid) { [:spawned, pid] }
+    of = lambda do |windows|
+      stub(Duel::Native::MacOS, :memory, ->(pid:) {}) do
+        stub(Duel::Native::Windows::Spawned, :open, spawned) do
+          with_constants(Duel::Platform, WINDOWS: windows) { Duel::Native::Memory.reader(42, proc: tmpdir) }
+        end
+      end
+    end
+
+    assert_equal [[:spawned, 42], nil], [of.call(true), of.call(false)]
+  end
+
+  def test_the_resident_memory_of_a_process_here
+    skip "no way to tell here" unless (reader = Duel::Native::Memory.reader(Process.pid))
+
+    assert_operator reader.resident, :>, 1 << 20
+  end
+
   # A fake K32GetProcessMemoryInfo: writes +working_set+ where
   # PROCESS_MEMORY_COUNTERS has it (and the peak before it, never read),
   # or fails.
@@ -522,7 +566,7 @@ class NativeTest < DuelTest
     spawned = Duel::Native::Windows::Spawned.new(77, cycles: Struct.new(:read).new(12_345), memory_info: fake_memory_info(4096),
       close: ->(handle) { (closed << handle) && 1 })
 
-    assert_equal [12_345, 8192], [spawned.cycles, spawned.peak]
+    assert_equal [12_345, 8192, 4096], [spawned.cycles, spawned.peak, spawned.resident]
     spawned.close
 
     assert_equal [77], closed

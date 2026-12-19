@@ -46,6 +46,10 @@ module Duel
       # Each version's CPU time per iteration, in nanoseconds (by default).
       attr_reader :per_iteration
 
+      # The resident memory of each worker, in bytes, by its label, where a
+      # test says (0 otherwise).
+      attr_reader :resident
+
       def initialize
         @log = []
         @made = []
@@ -67,6 +71,7 @@ module Duel
         @foreign = {"baseline" => [], "candidate" => []}
         @gem_dirs = {"baseline" => [], "candidate" => []}
         @broken = {"baseline" => {}, "candidate" => {}}
+        @resident = {}
       end
 
       # A benchmark (as a worker's hello has it), whose measures are the
@@ -191,6 +196,10 @@ module Duel
           @workers.record([label, op, name, args])
           @workers.answer(self, op, name, args)
         end
+
+        def resident = @workers.resident.fetch(label, 0)
+
+        def kill = @workers.record([label, "kill"])
 
         def sample(name, n, runs: 1, count: false) = request("sample", name, n: n, runs: runs, count: count)
 

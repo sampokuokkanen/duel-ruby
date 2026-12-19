@@ -244,6 +244,7 @@ was slower across the board and confirmed (`"confirmed": true`).
 | `processes` | Worker processes for each version (`--processes`), or fewer, where even one benchmark's wouldn't fit in the memory available. |
 | `timeout` | The seconds that a worker may take to load or to answer (`--timeout`). |
 | `time_limit` | The seconds that a run measures for, at most (`--time-limit`). |
+| `memory_limit` | The gigabytes that the run's workers may take at once (`--memory-limit`), or `null` for the default: what the machine can spare. |
 | `warm` | The seconds of warm-up for each benchmark (`--warm`), or `null` for the default: until steady, for up to as long as the Ruby takes. |
 | `force` | Whether `--force` was given. |
 | `runtime` | The name of the runtime that both versions ran on (`--runtime`: see [Test on Ruby runtimes](runtimes.md)), or `null`. |

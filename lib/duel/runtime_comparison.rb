@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "geometric_mean"
 require_relative "runner"
 require_relative "judging"
 
@@ -66,13 +67,10 @@ module Duel
       error.partition("\n").first.sub(/\A\w+-\d+:? /, "")
     end
 
-    # The geometric mean of the ratios of +results+ that were timed, or nil
-    # where none was: each counts as much as another, however long it
-    # takes.
-    def self.mean(results)
-      ratios = results.filter_map { |result| result.timed.dig("cpu", "median") }
-      Math.exp(ratios.sum { |ratio| Math.log(ratio) } / ratios.size) unless ratios.empty?
-    end
+    # What +mean+, a GeometricMean, says of the candidate: how many times
+    # slower or faster it is, or "too close to call" where its interval
+    # has 1 in it.
+    def self.overall(mean) = mean.too_close? ? "too close to call" : speed(mean.ratio)
 
     # The runtimes it compares.
     attr_reader :baseline, :candidate
@@ -196,8 +194,10 @@ module Duel
       ran, of = coverage(results)
       out.puts "Compared #{ran} of #{Runner.count(of, "benchmark")}" if ran < of
       cut_short_note&.then { |note| out.puts "TIME LIMIT: #{note}" }
-      mean = RuntimeComparison.mean(results) or return
-      out.puts "#{candidate.name}, next to #{baseline.name}: #{RuntimeComparison.speed(mean)} (the geometric mean of its benchmarks)"
+      mean = GeometricMean.of(results, confidence: settings.confidence) or return
+      bounds = mean.interval&.then { |low, high| format(" [%.3f, %.3f]", low, high) }
+      out.puts "#{candidate.name}, next to #{baseline.name}: #{RuntimeComparison.overall(mean)} (the geometric mean of its benchmarks: " \
+        "#{format("%.3f", mean.ratio)}#{bounds})"
     end
   end
 end

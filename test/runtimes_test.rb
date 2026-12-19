@@ -62,7 +62,7 @@ class RuntimesTest < DuelTest
           a cpu 4.000 [4.000, 4.000] 4.00x slower
           b cpu 0.250 [0.250, 0.250] 4.00x faster
 
-        plain, next to interpreter: as fast (the geometric mean of its benchmarks)
+        plain, next to interpreter: too close to call (the geometric mean of its benchmarks: 1.000 [1.000, 1.000])
       OUT
       assert_equal <<~MARKDOWN, markdown
         ### 🟢 Duel: plain compared with interpreter
@@ -73,7 +73,7 @@ class RuntimesTest < DuelTest
         | --- | --- |
         | `a` | 4.00x slower |
         | `b` | 4.00x faster |
-        | geometric mean | as fast |
+        | geometric mean | too close to call |
 
         - `interpreter`: `#{RUBY_DESCRIPTION}, jit: none`
         - `plain`: `another`
@@ -85,6 +85,7 @@ class RuntimesTest < DuelTest
       assert_equal [1, ["plain", nil, "another"], {"interpreter" => [], "plain" => []}, nil],
         [json.fetch("runtimes").size, plain.values_at("name", "jit", "ruby"), plain.fetch("not_defined"), plain.fetch("cut_short")]
       assert_in_delta 1.0, plain.fetch("geometric_mean")
+      plain.fetch("geometric_mean_interval").each { |bound| assert_in_delta 1.0, bound }
       assert_kind_of Float, plain.fetch("seconds")
       a = plain.fetch("benchmarks").first
 
@@ -198,7 +199,7 @@ class RuntimesTest < DuelTest
       assert_equal [0, "passed"], [status, json.fetch("status")]
       assert_match(/^  a +can't run on plain\n  b +can't run on interpreter\n  c /, out)
       assert_operator out, :end_with?, "\na can't run on plain: RuntimeError: oops\nb can't run on interpreter: worker exited\n" \
-        "Compared 1 of 3 benchmarks\nplain, next to interpreter: 4.00x slower (the geometric mean of its benchmarks)\n"
+        "Compared 1 of 3 benchmarks\nplain, next to interpreter: 4.00x slower (the geometric mean of its benchmarks: 4.000 [4.000, 4.000])\n"
       plain = json.fetch("runtimes").first
 
       assert_equal [1, 3], plain.values_at("compared", "of")
@@ -265,6 +266,32 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # A mean whose interval has 1 in it is too close to call, at the run's
+  # confidence, and one without an interval says what it is alone.
+  def test_how_sure_a_mean_is
+    result = lambda do |interval|
+      Duel::Result.new("a").tap { |one| (one.n = 1) && one.timed["cpu"] = {"median" => 1.1, "interval" => interval, "pairs" => 60, "verdict" => "slower", "baseline" => 10, "candidate" => 11, "unit" => "ns"} }
+    end
+    said = lambda do |interval, confidence = 0.99|
+      comparison, = compared(Duel::Runtime.new("first"), Duel::Runtime.new("other"), confidence:)
+      comparison.send(:report, [result.call(interval)], 1.0)
+      @out.string.lines.last
+    end
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+
+      assert_equal "other, next to first: too close to call (the geometric mean of its benchmarks: 1.100 [0.990, 1.222])\n", said.call([0.99, 1.1**2 / 0.99])
+      assert_equal "other, next to first: 1.10x slower (the geometric mean of its benchmarks: 1.100 [1.050, 1.152])\n", said.call([1.05, 1.1**2 / 1.05])
+      assert_equal "other, next to first: 1.10x slower (the geometric mean of its benchmarks: 1.100)\n", said.call(nil)
+      comparison, = compared(Duel::Runtime.new("first"), Duel::Runtime.new("other"))
+      wide = result.call([0.99, 1.1**2 / 0.99])
+      wider = Duel::RuntimeReport.new([[comparison, [wide]]], failed: {}, settings: settings(confidence: 0.5), exit: 0)
+
+      assert_operator wider.to_h.fetch("runtimes").first.fetch("geometric_mean_interval").first, :<, 1.0
+      assert_equal "  geometric mean  too close to call\n", wider.text.lines.last
+    end
+  end
+
   # One that timed nothing takes no other's mean away.
   def test_one_that_timed_nothing
     with_fake_workers do |workers|
@@ -275,6 +302,7 @@ class RuntimesTest < DuelTest
       made = report(compared(first, Duel::Runtime.new("none")), one)
 
       assert_equal [nil, 2.0], made.to_h.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean")&.round(3) }
+      assert_equal [nil, [2.0, 2.0]], made.to_h.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean_interval")&.map { |bound| bound.round(3) } }
       assert_equal "  geometric mean  not timed  2.00x slower\n", made.text.lines.last
     end
   end

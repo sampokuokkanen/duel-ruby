@@ -26,8 +26,8 @@ module Duel
     # What a result says of the candidate.
     def self.verdict: (Result result) -> String
 
-    # The geometric mean of the results' ratios, or nil.
-    def self.mean: (Array[Result] results) -> Float?
+    # What a geometric mean says of the candidate.
+    def self.overall: (GeometricMean mean) -> String
 
     # The first line of a result's error.
     def self.why: (Result result) -> String

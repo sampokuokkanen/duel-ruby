@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than on the first. It needs no copy of the tree, and no ratio fails it.
   It leaves out a file or a benchmark that one of them can't run, or a
   runtime that doesn't start, and says why.
+- The geometric mean of `duel runtimes` has a confidence interval, and is
+  too close to call where that has 1 in it.
 - `Duel.runtime`, the name of the runtime a worker runs on, for a file of
   benchmarks to leave out what a runtime can't run.
 - A runtime with `bundle: false` runs outside the bundle, for a Ruby that

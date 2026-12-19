@@ -303,6 +303,16 @@ class CLITest < DuelTest
     assert_nil cli(env: pr.slice("GITHUB_BASE_REF")).parse.target, "not on GitHub Actions"
   end
 
+  # The commit that branch was at, as a pull request's event says.
+  def test_target_commit
+    pr = {"GITHUB_EVENT_NAME" => "pull_request", "GITHUB_EVENT_PATH" => event(%({"pull_request": {"base": {"sha": "abc123"}}}))}
+
+    assert_equal "abc123", cli(env: pr).parse.target_commit
+    assert_nil cli(env: pr.merge("GITHUB_EVENT_NAME" => "push")).parse.target_commit, "not a pull request"
+    assert_nil cli(env: pr.merge("GITHUB_EVENT_PATH" => event(%({"pull_request": {}})))).parse.target_commit, "no base"
+    assert_nil cli(env: pr.except("GITHUB_EVENT_PATH")).parse.target_commit, "no event"
+  end
+
   # On a schedule, the commit since the last release that merged the last
   # pull request accepted with the label, where DUEL_ACCEPTED gives it,
   # and on GitHub Actions, the repository Duel finds it in otherwise.

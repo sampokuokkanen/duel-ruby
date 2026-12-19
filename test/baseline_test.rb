@@ -79,6 +79,19 @@ class BaselineTest < DuelTest
     assert_equal "origin/trunk", baseline.send(:main_branch)
   end
 
+  # A pull request's target, deleted since its event: the commit it was
+  # at, if that's here.
+  def test_a_target_that_is_gone
+    gone = {target: "origin/gone", target_commit: @first}
+
+    assert_equal @first, baseline(**gone).ref
+    assert_equal @first, baseline(**gone).main_branch
+    assert_equal @second, baseline(**gone, target: "main").ref, "the branch, where it's here"
+    error = assert_raises(Duel::Error) { baseline(**gone, target_commit: "0" * 40).ref }
+
+    assert_match(/\Agit merge-base HEAD origin\/gone failed: /, error.message, "neither's here")
+  end
+
   # Without a remote: main, or else master.
   def test_a_main_branch_without_a_remote
     @config.main_branch = nil

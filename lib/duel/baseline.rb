@@ -15,7 +15,8 @@ module Duel
   # says. Settings#base names the commit:
   #
   # - nil: where HEAD left the main branch (their merge base): for a
-  #   pull request, the branch it targets (Settings#target), or else
+  #   pull request, the branch it targets (Settings#target, or where
+  #   that's gone, the commit it was at: Settings#target_commit), or else
   #   Config#main_branch, or the one origin/HEAD names, or origin/main, or
   #   origin/master, or (a repository without a remote) main, or master
   # - "last-release": the newest release tag (Config#release_tags) before
@@ -209,7 +210,7 @@ module Duel
 
     # The main branch (see #ref).
     def main_branch
-      @settings.target || @config.main_branch ||
+      target || @config.main_branch ||
         git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", allow_failure: true) ||
         BRANCHES.find { |branch| git("rev-parse", branch, allow_failure: true) } ||
         raise(Error, "no main branch to compare with (set c.main_branch in .duel.rb, or --base)")
@@ -277,6 +278,21 @@ module Duel
       raise Error, "HEAD and #{branch} have no commit in common: #{why}, or compare with --base REF"
     end
 
+    # The branch a pull request targets (Settings#target), or nil. One
+    # deleted since the run's event, as merging the pull request below it
+    # in a stack can do, is the commit it was at (Settings#target_commit),
+    # which the pull request's merge commit still has.
+    def target
+      branch = @settings.target
+      commit = @settings.target_commit
+      return branch if commit.nil? || commit?(branch) || !commit?(commit)
+
+      commit
+    end
+
+    # Whether +ref+ names a commit that's here.
+    def commit?(ref) = !git("cat-file", "-e", "#{ref}^{commit}", allow_failure: true).nil?
+
     # A push's baseline: the last commit Duel passed (#passed), where
     # Config#push_base says and HEAD has it, or else the commit before the
     # push, or nil where that isn't here (a branch's first push, or one
@@ -285,7 +301,7 @@ module Duel
       return passed if @config.push_base == :last_passed && ancestor?(passed, "HEAD")
 
       before = @settings.base #: String
-      before if git("cat-file", "-e", "#{before}^{commit}", allow_failure: true)
+      before if commit?(before)
     end
 
     # Whether +dir+ is a checkout of this repository (a worktree of it).

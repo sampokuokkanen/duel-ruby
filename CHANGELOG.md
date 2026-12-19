@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left out `--force`, which a branch that Duel marked passed on GitHub
   needs: it holds a commit of its own, which `main` doesn't descend from,
   so the push was rejected.
+- On GitHub Actions, a pull request whose base branch was deleted before
+  Duel ran, as merging the pull request below it in a stack can do, is
+  compared with the commit that the branch was at. Duel stopped, as
+  `git merge-base` didn't find the branch, and running the job again
+  didn't help.
 
 ## [0.4.0] - 2026-12-14
 

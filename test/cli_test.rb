@@ -305,9 +305,12 @@ class CLITest < DuelTest
 
   # The commit that branch was at, as a pull request's event says.
   def test_target_commit
-    pr = {"GITHUB_EVENT_NAME" => "pull_request", "GITHUB_EVENT_PATH" => event(%({"pull_request": {"base": {"sha": "abc123"}}}))}
+    pr = {"GITHUB_EVENT_NAME" => "pull_request", "GITHUB_BASE_REF" => "topic",
+          "GITHUB_EVENT_PATH" => event(%({"pull_request": {"base": {"sha": "abc123"}}}))}
 
     assert_equal "abc123", cli(env: pr).parse.target_commit
+    assert_equal "abc123", cli(env: pr.merge("GITHUB_EVENT_NAME" => "pull_request_target")).parse.target_commit
+    assert_nil cli(env: pr.except("GITHUB_BASE_REF")).parse.target_commit, "no branch"
     assert_nil cli(env: pr.merge("GITHUB_EVENT_NAME" => "push")).parse.target_commit, "not a pull request"
     assert_nil cli(env: pr.merge("GITHUB_EVENT_PATH" => event(%({"pull_request": {}})))).parse.target_commit, "no base"
     assert_nil cli(env: pr.except("GITHUB_EVENT_PATH")).parse.target_commit, "no event"

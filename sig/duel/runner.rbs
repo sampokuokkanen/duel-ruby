@@ -66,7 +66,8 @@ module Duel
     # (GITHUB_BASE_REF), on origin: see Baseline#main_branch.
     attr_accessor target: String?
     # The commit that branch was at, as a pull request's event says on
-    # GitHub Actions, for where the branch is gone: see Baseline#target.
+    # GitHub Actions, for where the branch is gone: see
+    # Baseline#deleted_target.
     attr_accessor target_commit: String?
     # On a schedule, the last commit since the last release that merged
     # a pull request with Config#accept_label (DUEL_ACCEPTED): see

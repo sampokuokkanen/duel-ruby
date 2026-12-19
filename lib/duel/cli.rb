@@ -207,8 +207,10 @@ module Duel
       settings.base = event_base unless settings.base || settings.base_dir
       settings.pushed = variable("GITHUB_REF_NAME", "CI_COMMIT_BRANCH", "BUILDKITE_BRANCH") if pushed? && from_event?(settings)
       target = variable("GITHUB_BASE_REF", "CI_MERGE_REQUEST_TARGET_BRANCH_NAME", "BUILDKITE_PULL_REQUEST_BASE_BRANCH")
-      settings.target = "origin/#{target}" if target && pull_request?
-      settings.target_commit = pull_request&.dig("base", "sha")
+      if target && pull_request?
+        settings.target = "origin/#{target}"
+        settings.target_commit = pull_request&.dig("base", "sha")
+      end
       settings.accepted = variable("DUEL_ACCEPTED")
       # (Where Duel finds what a label accepted since the last release, on
       # a schedule: see Baseline#merged_accepted.)
@@ -533,7 +535,7 @@ module Duel
       ref = baseline.ref #: String
       commit = git(config.root, "rev-parse", "--short", "#{ref}^{commit}").first.chomp
       chosen = case settings.base
-      when nil then "where HEAD left #{Report.code(baseline.main_branch)}"
+      when nil then "where HEAD left #{Report.code(baseline.main_branch)}#{", since deleted" if baseline.deleted_target}"
       when Baseline::LAST_RELEASE then last_release(config, baseline)
       else
         if ref == baseline.passed then "the last commit Duel passed"
@@ -588,10 +590,10 @@ module Duel
     def merge_request = {"head" => {"sha" => variable("CI_MERGE_REQUEST_SOURCE_BRANCH_SHA")},
                          "base" => {"ref" => variable("CI_MERGE_REQUEST_TARGET_BRANCH_NAME")}}
 
-    # The pull request a pull_request event's run is for, as GitHub
-    # Actions describes it (see #event_payload), or nil.
+    # The pull request the run is for, as GitHub Actions describes it (see
+    # #event_payload), or nil (a merge queue's run names none).
     def pull_request
-      pull = event_payload["pull_request"] if event == "pull_request"
+      pull = event_payload["pull_request"] if pull_request?
       pull if pull.instance_of?(Hash)
     end
 

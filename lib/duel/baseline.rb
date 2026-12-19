@@ -210,10 +210,19 @@ module Duel
 
     # The main branch (see #ref).
     def main_branch
-      target || @config.main_branch ||
+      @settings.target || @config.main_branch ||
         git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", allow_failure: true) ||
         BRANCHES.find { |branch| git("rev-parse", branch, allow_failure: true) } ||
         raise(Error, "no main branch to compare with (set c.main_branch in .duel.rb, or --base)")
+    end
+
+    # The commit that the branch a pull request targets was at
+    # (Settings#target_commit), where the branch is gone, or else nil.
+    # Merging the pull request below it in a stack can delete one after the
+    # run's event, and the pull request's merge commit still has its commit.
+    def deleted_target
+      commit = @settings.target_commit
+      commit if commit?(commit) && !commit?(@settings.target)
     end
 
     # Builds the tree in +dir+ (Config#build), if there's a build: the
@@ -266,7 +275,7 @@ module Duel
           "or compare with a directory (--base DIR)"
       end
       branch = main_branch
-      out, err, status = Spawn.open3(:capture3, "git", "-C", @config.root, "merge-base", "HEAD", branch)
+      out, err, status = Spawn.open3(:capture3, "git", "-C", @config.root, "merge-base", "HEAD", deleted_target || branch)
       return out.chomp if status.success?
       raise Error, "git merge-base HEAD #{branch} failed: #{err.chomp}" unless err.empty?
 
@@ -276,18 +285,6 @@ module Duel
         "their histories are unrelated. Set c.main_branch in .duel.rb"
       end
       raise Error, "HEAD and #{branch} have no commit in common: #{why}, or compare with --base REF"
-    end
-
-    # The branch a pull request targets (Settings#target), or nil. One
-    # deleted since the run's event, as merging the pull request below it
-    # in a stack can do, is the commit it was at (Settings#target_commit),
-    # which the pull request's merge commit still has.
-    def target
-      branch = @settings.target
-      commit = @settings.target_commit
-      return branch if commit?(branch) || !commit?(commit)
-
-      commit
     end
 
     # Whether +ref+ names a commit that's here.

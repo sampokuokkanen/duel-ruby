@@ -217,7 +217,8 @@ request, the main branch is the one that the pull request targets
 (`GITHUB_BASE_REF`), such as a stable branch, or another pull request's
 branch in a stack of them. If that branch was deleted after the run was
 triggered, as merging the pull request below it in a stack can do, Duel
-uses the commit that the branch was at.
+uses the commit that the branch was at, and the report says that the branch
+was since deleted.
 
 Duel checks out a git baseline as a git worktree next to your project,
 under a hidden name that's as long as your project's directory name, for

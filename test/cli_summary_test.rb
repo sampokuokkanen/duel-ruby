@@ -434,6 +434,10 @@ class CLISummaryTest < DuelTest
 
     assert_equal "`#{tmpdir}`", described.call(nil, base_dir: tmpdir)
     assert_equal "#{short(repo)} (where HEAD left `main`)", described.call(nil), "bare, so GitHub links it"
+    gone = settings(target: "origin/gone", target_commit: first)
+
+    assert_equal "#{first} (where HEAD left `origin/gone`, since deleted)",
+      cli.send(:described_baseline, config, gone, Duel::Baseline.new(config, gone))
     assert_equal "#{first} (the last release, `v1`)", described.call("last-release")
     second = short(repo)
     config.accept_label = "duel: accept"
@@ -606,6 +610,10 @@ class CLISummaryTest < DuelTest
 
     assert_equal({"ref" => nil, "commit" => nil, "root" => root}, described.call(nil, base_dir: tmpdir))
     assert_equal({"ref" => "main", "commit" => head, "root" => root}, described.call(nil))
+    gone = settings(target: "origin/gone", target_commit: first)
+
+    assert_equal({"ref" => "origin/gone", "commit" => first, "root" => root},
+      cli.send(:baseline_json, config, gone, Duel::Baseline.new(config, gone), "base/../root"), "a branch since deleted")
     assert_equal({"ref" => "v1", "commit" => first, "root" => root}, described.call("last-release"))
     assert_equal({"ref" => "HEAD^", "commit" => first, "root" => root}, described.call("HEAD^"))
     @git.call("update-ref", "refs/remotes/origin/duel/passed/main", first)

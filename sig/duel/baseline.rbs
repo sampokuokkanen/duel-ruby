@@ -75,6 +75,10 @@ module Duel
     # The main branch.
     def main_branch: () -> String
 
+    # The commit that the branch a pull request targets was at, where the
+    # branch is gone, or else nil.
+    def deleted_target: () -> String?
+
     # Builds the tree in +dir+ (Config#build), if there's a build.
     def build: (String dir, String what) -> void
 
@@ -96,10 +100,6 @@ module Duel
     # Where HEAD left the main branch: their merge base, or a failure that
     # says why there's none.
     def merge_base: () -> String
-
-    # The branch a pull request targets, or the commit it was at, where
-    # the branch is gone, or nil.
-    def target: () -> String?
 
     # Whether +ref+ names a commit that's here.
     def commit?: (String? ref) -> bool

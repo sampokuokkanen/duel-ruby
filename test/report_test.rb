@@ -46,10 +46,10 @@ class ReportTest < DuelTest
     assert_equal({"schema" => 2, "duel_version" => Duel::VERSION, "status" => "failed", "exit" => 1, "passed_anyway" => nil, "message" => nil,
                   "settings" => {"confidence" => 0.99, "limit" => 1.02, "filter" => "", "jobs" => 1, "processes" => 3, "timeout" => Duel::TIMEOUT,
                                  "time_limit" => 1800.0, "memory_limit" => nil, "warm" => 0.0, "force" => false, "runtime" => nil}}, head)
-    head = Duel::Report.head("error", 2, settings(filter: /a/), message: "duel: oops", kind: "check", passed_anyway: "fail_on")
+    head = Duel::Report.head("error", 2, settings(filter: /a/, memory_limit: 8.0), message: "duel: oops", kind: "check", passed_anyway: "fail_on")
 
-    assert_equal [%w[schema duel_version status exit passed_anyway message settings kind], "duel: oops", "check", "fail_on", "a"],
-      [head.keys, *head.values_at("message", "kind", "passed_anyway"), head.fetch("settings").fetch("filter")]
+    assert_equal [%w[schema duel_version status exit passed_anyway message settings kind], "duel: oops", "check", "fail_on", "a", 8.0],
+      [head.keys, *head.values_at("message", "kind", "passed_anyway"), *head.fetch("settings").values_at("filter", "memory_limit")]
     assert_equal 2, Duel::JSONReport::SCHEMA
   end
 

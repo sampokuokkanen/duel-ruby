@@ -373,14 +373,14 @@ class NativeTest < DuelTest
       asked << pid
       buffer[Duel::Native::MacOS::RESIDENT, 8] = [4096].pack("Q")
     end
-    reader = stub(Duel::Native, :function, ->(*) { rusage }) { macos { Duel::Native::Memory.reader(42, proc: tmpdir) } }
+    reader = stub(Duel::Native, :function, ->(*) { rusage }) { macos { Duel::Native::Memory.reader(42, proc: tmpdir, fiddle: true) } }
 
     assert_equal [4096, [42]], [reader.resident, asked.uniq]
     spawned = ->(pid) { [:spawned, pid] }
     of = lambda do |windows|
       stub(Duel::Native::MacOS, :memory, ->(pid:) {}) do
         stub(Duel::Native::Windows::Spawned, :open, spawned) do
-          with_constants(Duel::Platform, WINDOWS: windows) { Duel::Native::Memory.reader(42, proc: tmpdir) }
+          with_constants(Duel::Platform, WINDOWS: windows) { Duel::Native::Memory.reader(42, proc: tmpdir, fiddle: true) }
         end
       end
     end

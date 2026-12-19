@@ -35,6 +35,20 @@ class FakeWorkersTest < DuelTest
     assert_equal [%w[both old], %w[both new]], %w[base-1 head-1].map { |label| w.make(label, ".", ".", ".").benchmarks.keys }
   end
 
+  # The memory each worker takes, where a test says.
+  def test_resident_memory
+    w = workers
+    worker = w.make("head-1", ".", ".", ".")
+
+    assert_equal 0, worker.resident
+    w.resident["head-1"] = 5
+
+    assert_equal [5, 0], [worker, w.make("head-2", ".", ".", ".")].map(&:resident)
+    worker.kill
+
+    assert_equal [["head-1", "kill"]], w.log
+  end
+
   def test_files_a_version_went_on_without
     w = workers
 

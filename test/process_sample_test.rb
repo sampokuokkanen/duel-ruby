@@ -299,10 +299,12 @@ class ProcessSampleTest < DuelTest
     assert_still_to_wait_for(other, "and only it")
     pid = Integer(File.read(pids))
 
-    # (JRuby on Windows says EPERM of a process that's gone.)
-    assert_raises(Errno::ESRCH, Errno::EPERM, "what it started, killed too") do
-      10.times { Process.kill(0, pid) && sleep(0.1) }
-    end
+    # (Nothing here waits for it, so it may take a moment to be gone. One
+    # that's let be sleeps for far longer than this waits.)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
+    sleep 0.05 while alive?(pid) && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+
+    refute alive?(pid), "what it started, killed too"
     assert_equal [true, true], %i[@requests @replies].map { |pipe| runs.instance_variable_get(pipe).closed? }
     runs.instance_variable_set(:@timeout, 30.0)
     noting { runs.run(["true"]) }

@@ -285,7 +285,7 @@ module Duel
     def target
       branch = @settings.target
       commit = @settings.target_commit
-      return branch if commit.nil? || commit?(branch) || !commit?(commit)
+      return branch if commit?(branch) || !commit?(commit)
 
       commit
     end

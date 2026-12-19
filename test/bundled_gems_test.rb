@@ -42,10 +42,13 @@ class BundledGemsTest < DuelTest
   def test_not_the_project_itself
     link = File.join(tmpdir, "link")
     project = FileUtils.mkdir_p(File.join(tmpdir, "project")).first
+
+    assert_equal [%w[/gems/rack/lib], []], of(spec("mine", path: project), spec("rack"), root: project)
+    assert_equal [[], []], of(spec("mine", path: "/gone"), root: "/gone")
+    skip_links_on_jruby_on_windows
     File.symlink(project, link)
 
     assert_equal [%w[/gems/rack/lib], []], of(spec("mine", path: project), spec("rack"), root: link)
-    assert_equal [[], []], of(spec("mine", path: "/gone"), root: "/gone")
   end
 
   def test_those_the_runner_loaded

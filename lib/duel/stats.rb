@@ -131,6 +131,28 @@ module Duel
       # Each of +candidates+ over each of +bases+, sorted.
       def cross_ratios(bases, candidates) = candidates.flat_map { |c| bases.map { |b| c.fdiv(b) } }.sort
 
+      # The most degrees of freedom #students_t tells apart: with more, it's
+      # within a thousandth of the normal distribution's.
+      MOST_FREEDOM = 1000.0
+      # The steps it takes the distribution in.
+      T_STEPS = 10_000
+
+      # How many standard errors either side of an estimate a +confidence+
+      # interval for it takes, with +freedom+ degrees of freedom (1 at
+      # least, and not only whole ones): Student's t. With t as the square
+      # root of +freedom+ times the tangent of an angle, its distribution
+      # is the area under cos(angle)**(freedom - 1) up to there, over all
+      # of it (up to a right angle), so it's the angle where that's
+      # +confidence+, within a step.
+      def students_t(confidence, freedom)
+        freedom = [freedom, MOST_FREEDOM].min
+        step = Math::PI / 2 / T_STEPS
+        areas = Array.new(T_STEPS) { |i| Math.cos((i + 0.5) * step)**(freedom - 1) }
+        left = areas.sum * confidence
+        whole = areas.take_while { |area| (left > area) && (left -= area) }.size
+        Math.sqrt(freedom) * Math.tan((whole + (left / areas.fetch(whole))) * step)
+      end
+
       def median(samples)
         sorted = samples.sort
         mid = sorted.size / 2

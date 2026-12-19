@@ -1,0 +1,36 @@
+module Duel
+  # The geometric mean of the benchmarks' ratios of CPU time, with a
+  # confidence interval.
+  # @api private
+  class GeometricMean
+    METRIC: String
+
+    @results: Array[Result]
+    @confidence: Float
+
+    # Of those that were timed, or nil where none was.
+    def self.of: (Array[Result] results, confidence: Float) -> GeometricMean?
+
+    # The mean: above 1 is slower.
+    attr_reader ratio: Float
+
+    def initialize: (Array[Result] results, confidence: Float) -> void
+
+    # [low, high] bounds of the interval, or nil.
+    def interval: () -> [Float, Float]?
+
+    # Whether the interval has 1 in it.
+    def too_close?: () -> bool
+
+    private
+
+    def timed: (Result result) -> Result::timed
+
+    # What each part adds to the variance, with its degrees of freedom.
+    def variances: () -> Array[[Float, Integer]]?
+
+    def variance_of_workers: (Array[Array[Metric::value]] measured) -> [Float, Integer]
+
+    def variance_of: (Result::timed timed) -> [Float, Integer]?
+  end
+end

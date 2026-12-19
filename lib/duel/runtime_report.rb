@@ -63,7 +63,7 @@ module Duel
         "runtimes" => @compared.zip(means).map do |(comparison, results), mean|
           runtime = comparison.candidate
           {"name" => runtime.name, "jit" => runtime.jit&.name, "ruby" => comparison.rubies.fetch("candidate"), "seconds" => comparison.seconds,
-           "geometric_mean" => mean, "not_defined" => comparison.undefined, "not_loaded" => comparison.unloaded,
+           "geometric_mean" => mean&.ratio, "geometric_mean_interval" => mean&.interval, "not_defined" => comparison.undefined, "not_loaded" => comparison.unloaded,
            "compared" => comparison.coverage(results).first, "of" => comparison.coverage(results).last,
            "benchmarks" => results.map { |result| benchmark(result, comparison) }, "cut_short" => comparison.cut_short}
         end,
@@ -77,7 +77,7 @@ module Duel
 
     # Each runtime's geometric mean, of the benchmarks timed on every one
     # (that timed any), or nil.
-    def means = @results.map { |results| RuntimeComparison.mean(results.slice(*@timed).values) }
+    def means = @results.map { |results| GeometricMean.of(results.slice(*@timed).values, confidence: @settings.confidence) }
 
     # What each runtime's benchmarks left out, and its errors, a line each.
     def notes
@@ -99,7 +99,7 @@ module Duel
         [name, *@results.map { |results| results[name]&.then { |result| RuntimeComparison.verdict(result) } || "not compared" }]
       end
       of = " (#{@timed.size} of #{every.size})" unless @timed.size == every.size
-      [["benchmark", *names], rows, ["geometric mean#{of}", *means.map { |mean| mean ? RuntimeComparison.speed(mean) : "not timed" }]]
+      [["benchmark", *names], rows, ["geometric mean#{of}", *means.map { |mean| mean ? RuntimeComparison.overall(mean) : "not timed" }]]
     end
 
     def benchmark(result, comparison)

@@ -147,6 +147,12 @@ CPU time, next to interpreter's:
   differently, so those counts can't be compared. Process benchmarks are
   compared on their process's CPU time. A benchmark that's judged on its
   counts alone (`judge: :counted`) is run, but not timed.
+- **The geometric mean has an interval too**, at the same confidence as
+  each benchmark's. Where the interval has 1 in it, the mean is too close
+  to call. Each benchmark counts as much as another in it, even one
+  that's too close to call itself, as leaving those out would favor
+  whatever differs most. It's the mean of your benchmarks, and says
+  nothing sure about code that they don't run.
 - **No ratio fails it.** It fails when a benchmark doesn't work on either
   runtime, when the run reaches its time limit, or when nothing could be
   timed on both. It also fails when a runtime doesn't start, but still

@@ -256,7 +256,8 @@ class ReleaseTaskTest < DuelTest
         It installs the release it's from (`gem install duel --version '#{version}'`).
         A version of Duel before 0.1.0 doesn't have them.
       MARKDOWN
-      "docs/json.md" => %(  "duel_version": "#{version}",\n)
+      "docs/json.md" => %(  "duel_version": "#{version}",\n),
+      "docs/runtimes.md" => "    uses: sferik/duel-ruby/.github/workflows/duel-push.yml@v#{version}\n"
     }
   end
 
@@ -267,7 +268,7 @@ class ReleaseTaskTest < DuelTest
 
     assert_equal %w[lib/duel/version.rb CHANGELOG.md plugins/rails/lib/duel/rails/version.rb plugins/rails/CHANGELOG.md
       plugins/redis/lib/duel/redis/version.rb plugins/redis/CHANGELOG.md
-      .github/workflows/duel-push.yml docs/ci.md docs/json.md], changed
+      .github/workflows/duel-push.yml docs/ci.md docs/json.md docs/runtimes.md], changed
     assert_equal pins("0.2.0"), pins("0.2.0").to_h { |file, _| [file, read(file)] }
     assert_equal %(module Duel\n  VERSION = "0.2.0"\nend\n), read("plugins/rails/lib/duel/rails/version.rb")
     assert_equal <<~MARKDOWN, read("plugins/redis/CHANGELOG.md")
@@ -321,7 +322,7 @@ class ReleaseTaskTest < DuelTest
       "docs/ci.md pins Duel 0.0.9, not 0.1.0 (rake release:bump)",
       "CHANGELOG.md has entries under [Unreleased]: move them under [0.1.0] (rake release:bump)",
       "lib/duel/version.rb", "CHANGELOG.md", "plugins/rails/lib/duel/rails/version.rb", "plugins/rails/CHANGELOG.md",
-      "plugins/redis/lib/duel/redis/version.rb", "plugins/redis/CHANGELOG.md", ".github/workflows/duel-push.yml", "docs/ci.md", "docs/json.md"
+      "plugins/redis/lib/duel/redis/version.rb", "plugins/redis/CHANGELOG.md", ".github/workflows/duel-push.yml", "docs/ci.md", "docs/json.md", "docs/runtimes.md"
     ], output.lines(chomp: true)
     assert_equal "A “guide”.\n#{pins("0.2.0")["docs/ci.md"]}", Release.read(@root, "docs/ci.md")
     assert_includes Release.read(@root, "CHANGELOG.md"), "## [0.2.0] - #{DATE}\n\n- Something “new”.\n"

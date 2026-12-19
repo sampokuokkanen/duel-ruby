@@ -187,7 +187,7 @@ pass. `c.push_base` chooses what a push is compared with:
 | Value | What the workflow compares a push with |
 |---|---|
 | `:before` | The commit before the push. This is the default. |
-| `:last_passed` | The last commit that Duel passed, which a branch marks: `duel/passed/main` for `main`. |
+| `:last_passed` | The last commit that Duel passed, which a branch marks: `duel/passed/main` for `main`. [Each runtime](runtimes.md#catch-a-regression-on-a-runtime) has its own. |
 
 ```ruby
 Duel.configure do |c|
@@ -411,6 +411,9 @@ installed for that Ruby. For example, install it with
 [`c.prepare(:version)`](#prepare-each-version), whose `bundle install`
 runs on the version's Ruby. To install the baseline's Ruby on CI, see
 [Run each version on its own Ruby on CI](ci.md#run-each-version-on-its-own-ruby-on-ci).
+
+To name the Rubies and JITs that your code runs on, and compare on each
+or between them, see [Test on Ruby runtimes](runtimes.md).
 
 ## Choose when garbage is collected
 

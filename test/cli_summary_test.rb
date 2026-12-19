@@ -507,6 +507,9 @@ class CLISummaryTest < DuelTest
 
     assert_equal [0, "#{sha}\n"], based.call(env: push), "the last commit Duel passed"
     assert_equal [0, "#{head}\n"], based.call("--base", "HEAD")
+    @git.call("update-ref", "refs/remotes/origin/duel/passed.zjit/main", head)
+
+    assert_equal [0, "#{head}\n"], based.call("--runtime", "zjit", env: push), "that it passed on the runtime"
     assert_equal [0, "\n"], based.call("--base", "last-release"), "no release yet"
     assert_equal [0, "\n"], based.call("--base", tmpdir), "a directory"
     assert_equal [0, "duel #{Duel::VERSION}\n"], based.call("--version")

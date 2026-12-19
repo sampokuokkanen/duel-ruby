@@ -49,6 +49,27 @@ server that died, Duel stops the worker and reports the benchmark as an
 error. To change the limit, use `--timeout`. If a benchmark's iterations
 are slow, split it into smaller benchmarks.
 
+## Its workers take more memory than they may
+
+Between samples, and every second of a long one, Duel checks the memory
+that a benchmark's workers take. If it's more than they may take, Duel
+stops them. If they had measured other benchmarks before, it measures the
+benchmark again on new workers, as it may be the others' garbage. If new
+ones take too much as well, the benchmark is an error.
+
+By default, the workers of each benchmark measured at once may take what
+they took as they started and an equal share of the memory available, or
+four times what they took as they started, if that's more. To set how many
+gigabytes all of the run's workers may take, use `--memory-limit`, or
+`c.memory_limit` in `.duel.rb`.
+
+A benchmark takes that much if it keeps what it makes, such as in a cache
+that nothing empties, or on a Ruby that doesn't collect its garbage yet. If
+it needs the memory, raise the limit, or run fewer workers with
+`--processes` and `--jobs`. Duel doesn't check the processes that a
+process benchmark starts, nor a worker on a platform where it can't tell
+what another process takes.
+
 ## The run reached its time limit
 
 A run measures for two hours at most (`--time-limit`). Past that, Duel

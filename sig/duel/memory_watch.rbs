@@ -1,0 +1,38 @@
+module Duel
+  # Watches the memory a lane's workers take between their samples, and
+  # fails with TooMuchMemory once they take more than they may.
+  # @api private
+  class MemoryWatch
+    # What it asks of a worker.
+    interface _Worker
+      def label: () -> String
+      def resident: () -> Integer?
+    end
+
+    GROWN: Integer
+
+    @lock: Thread::Mutex
+    # What each worker took when it was last read, in bytes, by its label.
+    @taken: Hash[String, Integer]
+
+    attr_reader over: TooMuchMemory?
+    @limit: Integer?
+    @started: Integer
+    @jobs: Integer
+    @available: ^() -> Integer?
+
+    # The most bytes they may take, together.
+    def limit: () -> Integer
+
+    def initialize: (Array[_Worker] workers, ?limit: Integer?, ?jobs: Integer, ?available: ^() -> Integer?) -> void
+
+    def check: (_Worker worker) -> void
+
+    private
+
+    # What they all take, with +worker+ taking +taken+.
+    def noted: (_Worker worker, Integer taken) -> Integer
+
+    def said: (Integer all) -> String
+  end
+end

@@ -266,5 +266,9 @@ milliseconds of CPU time that its shell takes count. Keep these in mind:
 - **Duel's workers load on it too**, so it must run `Marshal`,
   `socket`, and RubyGems. A worker that can't load prints why.
 - **Watch its memory.** If its garbage collector doesn't free much yet,
-  a worker grows for as long as it measures, and Duel can't cap that.
-  Use `--jobs 1`, and `--filter` to measure a few benchmarks at a time.
+  a worker grows for as long as it measures. Duel gives a benchmark new
+  workers once they take more memory than the machine can spare, and
+  fails it if new ones do too (see [Its workers take more memory than they
+  may](troubleshooting.md#its-workers-take-more-memory-than-they-may)). Use
+  `--jobs 1` to give each benchmark more, or `--memory-limit` to set how
+  much.

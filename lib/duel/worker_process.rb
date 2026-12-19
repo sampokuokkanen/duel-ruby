@@ -18,6 +18,9 @@ module Duel
     # Seconds a worker may take to end, once its connection is closed,
     # before it's killed.
     STOP_WAIT = 10
+    # Seconds between calls of #request's block as it waits for a reply:
+    # seldom enough to be nothing to what's measured.
+    LOOK = 1.0
     # The gems that are Duel's: Duel, and its plugins (duel-redis, say).
     DUEL_GEM = /\Aduel(-|\z)/
 
@@ -83,22 +86,30 @@ module Duel
       @foreign = hello.fetch("foreign")
       @gem_dirs = hello.fetch("gem_dirs")
       @broken = hello.fetch("broken")
+      # (The process that says hello: the one started may be a script, or
+      # on Windows, JRuby's jruby.exe, which started it.)
+      @reader = Native::Memory.reader(hello.fetch("pid"))
     end
 
     # Sends a request, and returns the reply, or raises Failed with its
-    # error.
-    def request(op, name, **args)
+    # error. Calls the block, if any, every LOOK seconds until it's there.
+    def request(op, name, **args, &looking)
       begin
         # (By name: +args+ come by keyword, as Symbols.)
         Message.write(@socket, {"op" => op, "name" => name, **args.transform_keys(&:to_s)})
       rescue *GONE
         exited
       end
-      reply = read
+      reply = read(&looking)
       raise Failed, "#{@label}: #{reply.fetch("error")}\n  #{reply.fetch("backtrace").join("\n  ")}" if reply.key?("error")
 
       reply
     end
+
+    # The resident memory it takes now, in bytes, or nil where that can't
+    # be told. (Read by the runner, not asked of the worker, whose Ruby may
+    # have no way to tell, and which may be in the middle of a sample.)
+    def resident = @reader&.resident
 
     def sample(name, n, runs: 1, count: false) = request("sample", name, n: n, runs: runs, count: count)
 
@@ -124,6 +135,9 @@ module Duel
       @socket.close
       @child.stop(wait)
     end
+
+    # Kills it, whatever it's doing.
+    def kill = @child.kill
 
     private
 
@@ -161,7 +175,13 @@ module Duel
     GONE = [Errno::EPIPE, Errno::ECONNRESET].freeze
 
     def read
-      hung("answer") unless @socket.wait_readable(@timeout)
+      deadline = monotonic + @timeout
+      left = @timeout
+      until @socket.wait_readable([LOOK, left].min)
+        left = deadline - monotonic
+        hung("answer") unless left.positive?
+        yield if block_given?
+      end
       Message.read(@socket) or exited
     rescue *GONE
       exited

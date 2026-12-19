@@ -264,7 +264,7 @@ module Duel
 
     # The settings of a run that .duel.rb can set too, as the options of
     # their names do (--limit, --confidence, --jobs, --processes,
-    # --timeout, --time-limit, --warm), and their variables (DUEL_LIMIT,
+    # --timeout, --time-limit, --memory-limit, --warm), and their variables (DUEL_LIMIT,
     # say): for a run given neither, as in CI, where the workflow runs Duel
     # with none. Each is nil, by default, for Duel's own default. For
     # each, what it takes, and whether a value is that: a number, as a
@@ -277,6 +277,7 @@ module Duel
       processes: ["a whole number, 1 or more", ->(value) { value.is_a?(Integer) && value.positive? }],
       timeout: ["seconds, more than 0", ->(value) { value.positive? }],
       time_limit: ["seconds, more than 0", ->(value) { value.positive? }],
+      memory_limit: ["gigabytes, more than 0", ->(value) { value.positive? }],
       warm: ["seconds, 0 or more", ->(value) { value >= 0 }]
     }.freeze #: Hash[Symbol, [String, ^(Numeric) -> bool]]
 
@@ -344,6 +345,20 @@ module Duel
 
     def time_limit=(seconds)
       @time_limit = Config.setting(:time_limit, seconds)
+    end
+
+    # The most gigabytes the run's workers may take at once, of resident
+    # memory (--memory-limit), or nil (the default) for what the machine
+    # can spare. A benchmark whose workers take more than their share of it
+    # (one of as many as are measured at once) is stopped, and fails, if
+    # they do on new workers too. As many workers run as fit in it, unless
+    # c.jobs and c.processes say how many.
+    #
+    #   c.memory_limit = 8
+    attr_reader :memory_limit
+
+    def memory_limit=(gigabytes)
+      @memory_limit = Config.setting(:memory_limit, gigabytes)
     end
 
     # The seconds each benchmark warms up for, before it's measured

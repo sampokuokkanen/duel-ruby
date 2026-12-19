@@ -143,7 +143,7 @@ module Duel
       {"benchmarks" => @benchmarks.values.map(&:to_h), "records" => Duel.records, "metrics" => @specs, "ruby" => RUBY_DESCRIPTION,
        "memory" => !Native::Memory.used.nil?, "profiler" => Worker.profiler?, "jit" => Worker.jit,
        "extensions" => Worker.extensions, "twice" => Worker.twice(@before + $LOADED_FEATURES), "foreign" => Worker.foreign($LOADED_FEATURES - @before, @candidate_lib),
-       "gem_dirs" => Worker.gem_dirs, "broken" => @broken}
+       "gem_dirs" => Worker.gem_dirs, "broken" => @broken, "pid" => Process.pid}
     end
 
     # The native extensions loaded (CRuby's and TruffleRuby's builds, and

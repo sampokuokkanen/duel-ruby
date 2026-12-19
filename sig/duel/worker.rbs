@@ -5,7 +5,7 @@ module Duel
   class Worker
     type hello = { "benchmarks" => Array[Definition::summary], "records" => Hash[String, Duel::record], "metrics" => Array[Metric::spec], "ruby" => String,
                    "memory" => bool, "profiler" => bool, "jit" => String?, "extensions" => Hash[String, String],
-                   "twice" => Hash[String, Array[String]], "foreign" => Array[String], "gem_dirs" => Array[String],
+                   "twice" => Hash[String, Array[String]], "foreign" => Array[String], "gem_dirs" => Array[String], "pid" => Integer,
                    "broken" => Hash[String, String] }
 
     type ok = { "ok" => true }

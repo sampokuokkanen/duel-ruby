@@ -736,6 +736,9 @@ module Duel
         o.on("--time-limit SECONDS", Float, "Most a run measures for, then fails what's unmeasured or looks worse (default: c.time_limit, or 7200)") do |v|
           given(settings, :time_limit, v)
         end
+        o.on("--memory-limit GB", Float, "Most memory the workers may take, then stops a benchmark that takes more (default: c.memory_limit, or what's free)") do |v|
+          given(settings, :memory_limit, v)
+        end
         o.on("--limit RATIO", Float, "Ratio above which a timing is slower (default: c.limit, or 1.02)") { |v| given(settings, :limit, v) }
         o.on("--confidence LEVEL", Float, "Confidence of every interval (default: c.confidence, or 0.99)") { |v| given(settings, :confidence, v) }
         o.on("--warm SECONDS", Float, "Warm-up per benchmark, in seconds (default: c.warm, or until steady, up to 60 on JRuby and TruffleRuby, 10 with YJIT or ZJIT on, else 0)") do |v|

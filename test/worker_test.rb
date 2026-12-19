@@ -39,7 +39,7 @@ class WorkerTest < DuelTest
     names = %w[calls] + (INSTRUCTIONS ? %w[instructions] : []) + innermost
 
     assert_equal names, hello.fetch("metrics").map { |m| m.fetch("name") }, "plugins outermost, CPU innermost"
-    assert_equal RUBY_DESCRIPTION, hello.fetch("ruby")
+    assert_equal [RUBY_DESCRIPTION, Process.pid], hello.values_at("ruby", "pid")
   end
 
   # Config#measure: a measure's settings changed, or it left out (and a

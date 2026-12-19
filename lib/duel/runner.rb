@@ -113,10 +113,16 @@ module Duel
   # own tests, which needn't wait.
   Settings = Struct.new(:base, :base_dir, :candidate_dir, :filter, :jobs, :processes, :limit, :confidence, :warm, :force,
     :config_path, :timeout, :ruby, :pushed, :target, :time_limit, :accepted, :repository, :fit, :confirm_gap,
-    :target_commit, :by_engine, :runtime) do
+    :target_commit, :by_engine, :runtime, :memory_limit) do
     # @type self: singleton(Settings)
     def self.defaults = new(filter: //, jobs: 1, processes: PROCESSES, limit: 1.02, confidence: 0.99, warm: nil, force: false,
       timeout: TIMEOUT, time_limit: TIME_LIMIT, fit: [], confirm_gap: Runner::CONFIRM_GAP, by_engine: [])
+  end
+
+  class Settings
+    # The most bytes the run's workers may take at once (--memory-limit, in
+    # gigabytes), or nil for what the machine can spare (see MemoryWatch).
+    def most_memory = memory_limit&.*(Memory::GIGABYTE)&.floor
   end
 
   # One version as a run has it (see Runner#prepare), +name+d "baseline"
@@ -511,21 +517,24 @@ module Duel
     # JIT_GROWTH times that, as its workers grow as they warm up), or what
     # the plugins say each worker's resources take at most
     # (Config#worker_memory), if that's more: a database server takes
-    # more as it's used.
+    # more as it's used. With Settings#memory_limit set, they're to fit in
+    # that, if it's less.
     def fit_memory
       available = Memory.available or return
+      limit = @settings.most_memory
+      room = [available - RESERVE, limit].compact.min #: Integer
       taken = Lane.open(@config, @settings, @sides, processes: 1) { available - (Memory.available || available) }
       said = 2 * @config.worker_memory
       growth = @sides.each_value.map { |side| JIT_GROWTH.fetch(side.engine, 1.0) }.max
       pair = [(taken * HEADROOM * growth).ceil, said].max
       return unless pair.positive?
 
-      fewer = lower([(available - RESERVE) / pair, 1].max) or return
-      takes = if said == pair then "#{gigabytes(said)} GB, with its resources, as its plugins say"
-      elsif growth > 1 then "#{gigabytes(taken)} GB, with its resources, as it starts, and some #{growth}x that once warm"
-      else "#{gigabytes(taken)} GB, with its resources"
+      fewer = lower([room / pair, 1].max) or return
+      takes = if said == pair then "#{Memory.gigabytes(said)} GB, with its resources, as its plugins say"
+      elsif growth > 1 then "#{Memory.gigabytes(taken)} GB, with its resources, as it starts, and some #{growth}x that once warm"
+      else "#{Memory.gigabytes(taken)} GB, with its resources"
       end
-      @out.puts "A worker of each version takes #{takes}, of #{gigabytes(available)} GB available, so to fit: #{fewer}"
+      @out.puts "A worker of each version takes #{takes}, of #{Memory.gigabytes([available, limit].compact.min)} GB available, so to fit: #{fewer}"
     end
 
     # Lowers Settings#jobs, and then Settings#processes, as far as
@@ -561,9 +570,6 @@ module Duel
       @settings.processes = processes
       fewer.join(", and ")
     end
-
-    # +bytes+ in gigabytes, to a tenth.
-    def gigabytes(bytes) = format("%.1f", bytes.fdiv(1 << 30))
 
     def with_lanes
       # @type var lanes: Array[Lane?]
@@ -657,7 +663,7 @@ module Duel
               next
             end
 
-            measured = attempt(name) { lane(lanes, i).compare(name) }
+            measured = attempt(name) { compare_on(lanes, i, name) }
             result = results[index] = measured || unmeasured(name)
             # (In one write: other threads write too. Measuring +again+,
             # one the time limit stopped isn't an error, so its line would
@@ -684,6 +690,21 @@ module Duel
       raise errors.first unless errors.empty?
 
       results
+    end
+
+    # Measures +name+ on the +i+th of +lanes+, and where its workers take
+    # more memory than they may, again on new ones, if they'd measured
+    # others before it: what those left uncollected isn't this one's. Alone
+    # on new workers, it fails.
+    def compare_on(lanes, i, name)
+      lane(lanes, i).compare(name)
+    rescue TooMuchMemory
+      lane = lane(lanes, i)
+      raise if lane.compared == 1
+
+      lane.stop
+      lanes[i] = nil
+      retry
     end
 
     # The +i+th of +lanes+, opened where it's gone (see #measure_all). Its

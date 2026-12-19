@@ -8,6 +8,9 @@ module Duel
     LIB: String
     POLL: Float
     STOP_WAIT: Integer
+    LOOK: Float
+
+    @reader: Native::Memory::Status | Native::MacOS | Native::Windows::Spawned | nil
     # The gems that are Duel's: Duel, and its plugins.
     DUEL_GEM: Regexp
 
@@ -76,7 +79,12 @@ module Duel
 
     # Sends a request, and returns the reply, or raises Failed with its
     # error.
-    def request: (String op, String name, **untyped args) -> reply
+    def request: (String op, String name, **untyped args) ?{ () -> void } -> reply
+
+    # The resident memory it takes now, in bytes, or nil.
+    def resident: () -> Integer?
+
+    def kill: () -> void
 
     def sample: (String name, Integer n, ?runs: Integer, ?count: bool) -> reply
 
@@ -98,7 +106,7 @@ module Duel
 
     def accept: (UNIXServer | TCPServer server, String address) -> (UNIXSocket | TCPSocket)
 
-    def read: () -> reply
+    def read: () ?{ () -> void } -> reply
 
     # Kills a worker that didn't +what+ within the timeout, and fails.
     def hung: (String what) -> bot

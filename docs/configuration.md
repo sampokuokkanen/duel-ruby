@@ -218,6 +218,7 @@ Duel.configure do |c|
   c.processes = 6        # --processes: workers of each version (default: 12, 8 on JRuby, as many as fit)
   c.timeout = 120        # --timeout: seconds a worker may take to load or answer (default: 60, 300 on JRuby)
   c.time_limit = 3600    # --time-limit: seconds a run measures for (default: 7200)
+  c.memory_limit = 8     # --memory-limit: gigabytes the workers may take (default: what the machine can spare)
   c.warm = 10            # --warm: seconds of warm-up for each benchmark (default: until steady)
 end
 ```

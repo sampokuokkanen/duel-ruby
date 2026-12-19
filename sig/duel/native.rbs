@@ -67,9 +67,11 @@ module Duel
       def self.open: (?platform: String, ?rusage: _Function?) -> MacOS?
 
       # The same call, for resident memory alone.
-      def self.memory: (?platform: String, ?rusage: _Function?) -> MacOS?
+      def self.memory: (?platform: String, ?rusage: _Function?, ?pid: Integer?) -> MacOS?
 
-      def initialize: (_Function rusage) -> void
+      @pid: Integer?
+
+      def initialize: (_Function rusage, pid: Integer?) -> void
 
       def read: () -> Integer
 
@@ -149,6 +151,8 @@ module Duel
 
         def initialize: (Integer handle, ?cycles: (Cycles | _Reader)?, ?memory_info: _Function?, ?close: _Function?) -> void
 
+        def resident: () -> Integer?
+
         def cycles: () -> Float
 
         def peak: () -> Integer?
@@ -195,6 +199,7 @@ module Duel
     # This process's resident memory in bytes, or nil where it can't tell.
     module Memory
       STATUS: String
+      PROC: String
       self.@reader: (MacOS | Windows)?
 
       # macOS's counter, or Windows's reader, opened as resident memory is
@@ -202,6 +207,18 @@ module Duel
       def self.opened_reader: () -> (MacOS | Windows)?
 
       def self.resident: (?status: String, ?reader: (MacOS | Windows)?) -> Integer?
+
+      # What reads the resident memory of the process +pid+, or nil.
+      def self.reader: (Integer pid, ?proc: String, ?fiddle: bool) -> (Status | MacOS | Windows::Spawned)?
+
+      # A process's status, as Linux's /proc has it.
+      class Status
+        @path: String
+
+        def initialize: (String path) -> void
+
+        def resident: () -> Integer?
+      end
 
       def self.used: () -> Integer?
 

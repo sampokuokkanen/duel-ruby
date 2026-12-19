@@ -51,7 +51,7 @@ class JSONReportTest < DuelTest
   end
 
   def settings_json = {"confidence" => 0.99, "limit" => 1.02, "filter" => "", "jobs" => 1, "processes" => 3, "timeout" => Duel::TIMEOUT,
-                       "time_limit" => 1800.0, "warm" => 0.0, "force" => false, "runtime" => nil}
+                       "time_limit" => 1800.0, "memory_limit" => nil, "warm" => 0.0, "force" => false, "runtime" => nil}
 
   # A run that passed, with every key, and a benchmark's every key.
   def test_a_run_that_passed
@@ -165,10 +165,10 @@ class JSONReportTest < DuelTest
   # The settings it ran with, and the plugins it used, by name.
   def test_settings_and_plugins
     report = report([], runner: runner(plugins: %i[rails activerecord]), limit: 1.05, confidence: 0.95, filter: /^parse:/,
-      jobs: 4, processes: 2, timeout: 9.5, time_limit: 600.0, warm: nil, force: true)
+      jobs: 4, processes: 2, timeout: 9.5, time_limit: 600.0, memory_limit: 8.0, warm: nil, force: true)
 
     assert_equal({"confidence" => 0.95, "limit" => 1.05, "filter" => "^parse:", "jobs" => 4, "processes" => 2, "timeout" => 9.5,
-                  "time_limit" => 600.0, "warm" => nil, "force" => true, "runtime" => nil}, report.fetch("settings"))
+                  "time_limit" => 600.0, "memory_limit" => 8.0, "warm" => nil, "force" => true, "runtime" => nil}, report.fetch("settings"))
     assert_equal %w[rails activerecord], report.fetch("plugins")
   end
 

@@ -23,7 +23,7 @@ module Duel
     @ruby: String?
     @options: Array[String]
     @env: Hash[String, String?]
-    @bundle: bool
+    @bundle: bool | :pure_ruby
 
     # The JITs that +engine+ can be told to run with.
     # @api private
@@ -52,7 +52,7 @@ module Duel
     attr_reader jit: Symbol?
 
     def initialize: (String name, ?ruby: String?, ?jit: Symbol?, ?options: String | Array[String], ?env: Hash[String, String?],
-                     ?java_home: String?, ?bundle: bool, ?root: String?) -> void
+                     ?java_home: String?, ?bundle: bool | :pure_ruby, ?root: String?) -> void
 
     # The path of its Ruby, or nil for the Ruby a version would run on
     # anyway.
@@ -77,6 +77,11 @@ module Duel
     # Its Ruby's description, with the JIT it was given.
     # @api private
     def described: (String ruby) -> String
+
+    # The directories of the bundle's gems that its workers load, and the
+    # names of those left out.
+    # @api private
+    def gems: (String root) -> [Array[String], Array[String]]
 
     # What to try where its workers fail to start in the bundle, or nil.
     # @api private

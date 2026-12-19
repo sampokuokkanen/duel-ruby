@@ -17,6 +17,7 @@ module Duel
     @dir: String
     @env: Hash[String, String?]
     @ruby: String
+    @gems: Array[String]
     @engine: String
     @child: Spawn::Child
     @launch: Array[String]?
@@ -71,7 +72,7 @@ module Duel
     @gc: Config::gc
 
     def initialize: (String label, String root, String candidate_root, String dir, config_path: String?,
-                     env: Hash[String, String?], timeout: Float, ruby: String, engine: String, gc: Config::gc, ?unix: bool) -> void
+                     env: Hash[String, String?], timeout: Float, ruby: String, engine: String, gc: Config::gc, ?gems: Array[String], ?unix: bool) -> void
 
     # Sends a request, and returns the reply, or raises Failed with its
     # error.

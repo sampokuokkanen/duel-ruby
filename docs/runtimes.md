@@ -25,7 +25,7 @@ Duel.configure do |c|
   c.runtime :jruby, ruby: "jruby-10.1.3.0"
   c.runtime :jruby_c1, ruby: "jruby-10.1.3.0", jit: :c1
   c.runtime :java21, ruby: "jruby-10.1.3.0", java_home: "/usr/lib/jvm/java-21"
-  c.runtime :zruby, ruby: "zruby-dev", bundle: false
+  c.runtime :zruby, ruby: "zruby-dev", bundle: :pure_ruby
 end
 ```
 
@@ -36,7 +36,7 @@ end
 | `options:` | More options for the Ruby, as a String or a list of them, such as `"--yjit-call-threshold=10"` or `"-J-Xmx2g"`. They're added to `RUBYOPT`, `JRUBY_OPTS`, or `TRUFFLERUBYOPT`, whichever the Ruby reads. Duel fails for a Ruby that reads none of them, such as ZRuby. They're for the workers alone, and not for what `c.prepare` runs. |
 | `env:` | Environment variables, as a Hash. `nil` unsets one. |
 | `java_home:` | The JVM that JRuby runs on (`JAVA_HOME`). |
-| `bundle:` | `false` to run outside your bundle (see [Give each Ruby its gems](#give-each-ruby-its-gems)). |
+| `bundle:` | `:pure_ruby` to load the gems of your bundle that are all Ruby, on a Ruby that can't run Bundler, or `false` to run outside your bundle (see [Give each Ruby its gems](#give-each-ruby-its-gems)). |
 
 You can also type a runtime that you haven't named: a Ruby's version or
 path, then `+` and a JIT if you want one, such as `jruby-10.1.3.0`,
@@ -218,7 +218,19 @@ defines, and leaves them out of the geometric mean.
 ## Give each Ruby its gems
 
 Under `bundle exec`, every runtime loads your bundle, so install it for
-each Ruby. With `bundle: false`, a runtime runs outside the bundle: its
+each Ruby.
+
+For a Ruby that can't run Bundler, use `bundle: :pure_ruby`. The Ruby
+that runs Duel has already found your bundle's gems, so Duel puts the
+directories of those that are all Ruby on the load path of the runtime's
+workers (with `-I`), and you install nothing for it. A gem with a native
+extension is left out, as it was built for the Ruby that runs Duel, and
+the report names it. If your benchmarks need one, they can't run there.
+`Gem` and `Bundler` don't know of the gems loaded this way, so code that
+asks them for a gem doesn't find it. And a process benchmark that runs a
+command, not Ruby code, doesn't get them.
+
+With `bundle: false`, a runtime runs outside the bundle: its
 Ruby starts without Bundler, and loads the gems installed for it as
 `require` finds them. Use that for a Ruby that can't run Bundler, or for
 a library that needs no gems. Your `.duel.rb` runs there too, so the
@@ -228,16 +240,19 @@ plugins that it uses must load without the bundle.
 
 A new Ruby may not run Bundler, or everything that your library uses.
 ZRuby, for one, reads neither `RUBYOPT` nor `RUBYLIB`, and as of December
-2026 it has no `logger` and can't load Bundler. Give `ruby:` the path of
-a script that starts it with what it needs:
+2026 it has no `logger` and can't load Bundler. With
+[`bundle: :pure_ruby`](#give-each-ruby-its-gems) and `gem "logger"` in
+your Gemfile, it has both `logger` and the rest of your bundle that's all
+Ruby. For anything else, give `ruby:` the path of a script that starts it
+with what it needs:
 
 ```sh
 #!/bin/sh
-exec "$HOME/.rbenv/versions/zruby-dev/bin/ruby" -I/path/to/logger/lib -r/path/to/compat.rb "$@"
+exec "$HOME/.rbenv/versions/zruby-dev/bin/ruby" -r/path/to/compat.rb "$@"
 ```
 
 ```ruby
-c.runtime :zruby, ruby: "script/zruby", bundle: false
+c.runtime :zruby, ruby: "script/zruby", bundle: :pure_ruby
 ```
 
 Duel starts the script as it starts any Ruby, with the same arguments. A

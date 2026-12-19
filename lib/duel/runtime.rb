@@ -106,7 +106,8 @@ module Duel
     # to its environment (nil unsets a variable). +java_home+ is the JVM
     # for JRuby. +bundle+ is false for a Ruby that Duel's bundle isn't
     # installed for, or that can't run Bundler: its workers start outside
-    # the bundle.
+    # the bundle. Or it's :pure_ruby, for the same with the bundle's gems
+    # that are all Ruby on their load path (see BundledGems).
     def initialize(name, ruby: nil, jit: nil, options: [], env: {}, java_home: nil, bundle: true, root: nil)
       @name = name
       given(:ruby, ruby, "a Ruby's version, or its path") { ruby.nil? || (ruby.instance_of?(String) && !ruby.empty?) }
@@ -116,7 +117,7 @@ module Duel
         env.instance_of?(Hash) && env.all? { |key, value| key.instance_of?(String) && (value.nil? || value.instance_of?(String)) }
       end
       given(:java_home, java_home, "a JVM's directory") { java_home.nil? || java_home.instance_of?(String) }
-      given(:bundle, bundle, "true or false") { [true, false].include?(bundle) }
+      given(:bundle, bundle, "true, false or :pure_ruby") { [true, false, :pure_ruby].include?(bundle) }
       @ruby = (ruby && Duel.path?(ruby)) ? File.expand_path(ruby, root) : ruby
       @jit = jit
       @options = [options].flatten
@@ -164,6 +165,10 @@ module Duel
           "#{has.empty? ? "no JIT" : "one of #{has.join(", ")}"}"
       end
 
+      if @bundle == :pure_ruby && !ENV.key?("BUNDLE_GEMFILE")
+        raise Error, "the runtime #{name} loads the bundle's gems (bundle: :pure_ruby), and there's no bundle: run bundle exec duel"
+      end
+
       env = outside.merge(Rubies.environment(ruby), @env, RUNTIME => name)
       JIT_VARIABLES.each { |known, variable| env[variable] = ("1" if jit.name == known) } if jit && engine == "ruby"
       # (They're CRuby's: exported for it, they'd have another engine's
@@ -196,20 +201,26 @@ module Duel
     # @api private
     def described(ruby) = @jit ? "#{ruby}, jit: #{@jit}" : ruby
 
+    # The directories of the bundle's gems that its workers load, for the
+    # project at +root+, and the names of the gems left out (see
+    # BundledGems.of): none of either, but with bundle: :pure_ruby.
+    # @api private
+    def gems(root) = (@bundle == :pure_ruby) ? BundledGems.of(root) : [[], []]
+
     # What to try where its workers fail to start, if they start in the
     # bundle, or nil.
     # @api private
     def bundled
-      if @bundle && ENV.key?("BUNDLE_GEMFILE")
+      if @bundle == true && ENV.key?("BUNDLE_GEMFILE")
         "The runtime #{name} loads the bundle: install it for that Ruby, or if it can't load Bundler, name the runtime in .duel.rb " \
-          "with bundle: false"
+          "with bundle: :pure_ruby, for the bundle's gems that are all Ruby, or false, for none"
       end
     end
 
     private
 
     # What starts its Ruby outside the bundle, where it's to be.
-    def outside = @bundle ? {} : Rubies.unbundled
+    def outside = (@bundle == true) ? {} : Rubies.unbundled
 
     # Fails unless the block says that +value+ is one that +option+ takes.
     def given(option, value, give)

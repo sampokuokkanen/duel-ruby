@@ -47,7 +47,7 @@ class WorkerProcessTest < DuelTest
   # after +hello+ (nil: nothing, ever). Over a Unix socket, by default,
   # where there are any, or as +unix+ says.
   def worker_process(command = %w[sleep 30], hello: HELLO, config_path: nil, timeout: 5.0, delay: 0, ruby: RbConfig.ruby, engine: "ruby",
-    unix: nil, env: {"E" => "1"}, gc: :between_samples, &serve)
+    unix: nil, env: {"E" => "1"}, gc: :between_samples, gems: [], &serve)
     @spawned = []
     real = Duel::Spawn::STARTER.method(:started)
     spawned = @spawned
@@ -69,7 +69,7 @@ class WorkerProcessTest < DuelTest
     end
     stub(Duel::Spawn::STARTER, :started, fake) do
       Duel::WorkerProcess.new("head-1", "/base", "/candidate", @dir, config_path: config_path, env: env,
-        timeout: timeout, ruby: ruby, engine: engine, gc: gc, **(unix.nil? ? {} : {unix: unix}))
+        timeout: timeout, ruby: ruby, engine: engine, gc: gc, **(gems.empty? ? {} : {gems: gems}), **(unix.nil? ? {} : {unix: unix}))
     end.tap { |worker| @workers << worker }
   end
 
@@ -170,6 +170,21 @@ class WorkerProcessTest < DuelTest
     stub(Duel::ProcessSample, :new, ->(*) { runs }) { worker.run({"command" => nil, "code" => "1"}) }
 
     assert_equal [RbConfig.ruby, "-I", "/lane/head-1.native", "-I", "/base/lib", "-e", "1"], made.first.last(7)
+  end
+
+  # What a runtime has it load besides (see Duel::Runtime#gems) comes
+  # after Duel's own, and after the version's in its processes.
+  def test_loads_the_gems_its_given
+    worker = worker_process(%w[sleep 0.2], gems: %w[/gems/a/lib /gems/b/lib])
+    duels = Duel::WorkerProcess.load_path(RbConfig.ruby)
+    command = @spawned.first.first
+
+    assert_equal [*(duels + %w[/gems/a/lib /gems/b/lib]).flat_map { |lib| ["-I", lib] }, "-r"], command.drop(2).first((duels.size * 2) + 5)
+    made = []
+    runs = Struct.new(:log) { def run(command) = (log << command) && {"timed" => {}} }.new(made)
+    stub(Duel::ProcessSample, :new, ->(*) { runs }) { worker.run({"command" => nil, "code" => "1"}) }
+
+    assert_equal [RbConfig.ruby, "-I", "/base/lib", "-I", "/gems/a/lib", "-I", "/gems/b/lib", "-e", "1"], made.first.last(9)
   end
 
   # Where there are no Unix sockets (JRuby on Windows), over a port of

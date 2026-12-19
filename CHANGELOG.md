@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   benchmarks to leave out what a runtime can't run.
 - A runtime with `bundle: false` runs outside the bundle, for a Ruby that
   can't run Bundler, or that the bundle isn't installed for.
+- A runtime with `bundle: :pure_ruby` runs outside the bundle too, and
+  loads the bundle's gems that are all Ruby. The reports name the rest.
 - Benchmarks run on [ZRuby](https://github.com/tenderlove/zruby), outside
   the bundle.
 - The JSON report's `settings` have the run's `runtime`.

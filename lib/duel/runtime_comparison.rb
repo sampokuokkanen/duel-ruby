@@ -99,6 +99,10 @@ module Duel
     # runtime they couldn't be on.
     def unloaded = {baseline.name => broken.fetch("baseline"), candidate.name => broken.fetch("candidate")}
 
+    # The bundle's gems that each runtime goes without (see Runtime#gems),
+    # by its name.
+    def gems_left_out = [baseline, candidate].to_h { |runtime| [runtime.name, runtime.gems(config.root).last] }
+
     # How the error of a benchmark that failed in one of the baseline's
     # workers starts (see Runner#errored).
     ON_BASELINE = /\A[\w:]+: #{Side::LABELS.fetch("baseline")}-\d/
@@ -162,6 +166,7 @@ module Duel
       out.puts "Comparing #{Runner.count(names.size, "benchmark")}, #{settings.jobs} at a time, on #{candidate.name} with #{baseline.name}, in #{root} " \
         "(a #{(settings.confidence * 100).round(1)}% interval, #{interval_over})"
       described.each { |name, ruby| out.puts "  #{name}: #{ruby}" }
+      [baseline, candidate].each { |runtime| announce_gems(runtime) }
       unloaded.each { |runtime, files| files.each { |file, why| out.puts "  can't load on #{runtime}: #{file} (#{why})" } }
       undefined.each { |runtime, missing| missing.each { |name| out.puts "  not compared: #{name}, which isn't defined on #{runtime}" } }
     end

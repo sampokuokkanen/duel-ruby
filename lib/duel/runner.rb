@@ -347,8 +347,18 @@ module Duel
         "#{(@settings.confidence * 100).round(1)}% interval above #{@settings.limit}, #{interval_over})"
       rubies = @rubies #: Hash[String, String]
       rubies.each { |side, ruby| @out.puts "  #{side} on #{ruby}" } if rubies.values.uniq.size > 1
-      @settings.runtime&.then { |runtime| @out.puts "  on the runtime #{runtime.name}: #{rubies.fetch("candidate")}" }
+      @settings.runtime&.then do |runtime|
+        @out.puts "  on the runtime #{runtime.name}: #{rubies.fetch("candidate")}"
+        announce_gems(runtime)
+      end
       @out.puts "  with plugins #{plugins.join(", ")}" unless plugins.empty?
+    end
+
+    # Says which of the bundle's gems +runtime+ goes without, if any (see
+    # Runtime#gems).
+    def announce_gems(runtime)
+      left_out = runtime.gems(@config.root).last
+      @out.puts "  #{runtime.name} runs without the bundle's gems that aren't all Ruby: #{left_out.join(", ")}" unless left_out.empty?
     end
 
     # What the run does with +results+, those of the benchmarks +names+d,

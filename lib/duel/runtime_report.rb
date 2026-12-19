@@ -63,7 +63,8 @@ module Duel
         "runtimes" => @compared.zip(means).map do |(comparison, results), mean|
           runtime = comparison.candidate
           {"name" => runtime.name, "jit" => runtime.jit&.name, "ruby" => comparison.rubies.fetch("candidate"), "seconds" => comparison.seconds,
-           "geometric_mean" => mean&.ratio, "geometric_mean_interval" => mean&.interval, "not_defined" => comparison.undefined, "not_loaded" => comparison.unloaded,
+           "geometric_mean" => mean&.ratio, "geometric_mean_interval" => mean&.interval, "not_defined" => comparison.undefined,
+           "not_loaded" => comparison.unloaded, "gems_left_out" => comparison.gems_left_out,
            "compared" => comparison.coverage(results).first, "of" => comparison.coverage(results).last,
            "benchmarks" => results.map { |result| benchmark(result, comparison) }, "cut_short" => comparison.cut_short}
         end,
@@ -83,7 +84,8 @@ module Duel
     def notes
       @compared.flat_map do |comparison, results|
         name = comparison.candidate.name
-        comparison.unloaded.flat_map { |runtime, files| files.map { |file, why| "#{file}, which can't load on #{runtime}: #{why}" } } +
+        comparison.gems_left_out.filter_map { |runtime, gems| "#{runtime} runs without the bundle's gems that aren't all Ruby: #{gems.join(", ")}" unless gems.empty? } +
+          comparison.unloaded.flat_map { |runtime, files| files.map { |file, why| "#{file}, which can't load on #{runtime}: #{why}" } } +
           comparison.undefined.flat_map { |runtime, missing| missing.map { |benchmark| "#{benchmark}, which isn't defined on #{runtime}" } } +
           results.filter_map do |result|
             "#{result.name}, on #{comparison.runtime(result).name}: #{RuntimeComparison.why(result)}" if result.error

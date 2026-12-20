@@ -136,7 +136,7 @@ class FakeWorkersTest < DuelTest
     head = w.make("head-1", "/head", "/head", "/dir", env: {"X" => "1"})
     w.per_iteration["candidate"] = 110_000
 
-    assert_equal({"a" => {"name" => "a", "judge" => %w[timed counted], "process" => nil, "meta" => {}}}, w.benchmarks)
+    assert_equal({"a" => {"name" => "a", "judge" => %w[timed counted], "process" => nil, "meta" => {}, "file" => "/fake/fake_duel.rb"}}, w.benchmarks)
     assert_equal({"timed" => {"cpu" => 300_000}, "counted" => {}, "heap" => 3072, "details" => {}}, base.sample("a", 3))
     assert_equal({"timed" => {"cpu" => 330_000}, "counted" => {"allocations" => 6}, "heap" => 3072, "details" => {}},
       head.sample("a", 3, runs: 5, count: true))
@@ -151,11 +151,11 @@ class FakeWorkersTest < DuelTest
   # A benchmark's own measures are its block's, given the version, the
   # iterations and the worker's label, with what else it gives (each
   # case's least, longest and total, details, and what the sample kept), and its
-  # own judge, process and meta.
+  # own judge, process, meta and file.
   def test_a_benchmark_of_its_own
     w = workers
     given = []
-    w.benchmark("b", judge: %w[timed], meta: {"check" => {"budget" => 1}}) do |side, n, label|
+    w.benchmark("b", judge: %w[timed], meta: {"check" => {"budget" => 1}}, file: "/b_duel.rb") do |side, n, label|
       given << [side, n, label]
       {"timed" => {"cpu" => n}, "counted" => {"allocations" => 1}, "heap" => 2, "least" => {"cpu" => 1}, "longest" => {"cpu" => 3},
        "total" => {"cpu" => 5}, "details" => {"cpu" => "why"}, "meta" => {"check" => n}}
@@ -164,7 +164,7 @@ class FakeWorkersTest < DuelTest
     assert_equal({"timed" => {"cpu" => 4}, "least" => {"cpu" => 1}, "longest" => {"cpu" => 3}, "total" => {"cpu" => 5}, "counted" => {"allocations" => 1}, "heap" => 2,
                   "details" => {"cpu" => "why"}, "meta" => {"check" => 4}}, w.make("head-2", "/h", "/h", "/d").sample("b", 4, count: true))
     assert_equal [["candidate", 4, "head-2"]], given
-    assert_equal({"name" => "b", "judge" => %w[timed], "process" => nil, "meta" => {"check" => {"budget" => 1}}}, w.benchmarks.fetch("b"))
+    assert_equal({"name" => "b", "judge" => %w[timed], "process" => nil, "meta" => {"check" => {"budget" => 1}}, "file" => "/b_duel.rb"}, w.benchmarks.fetch("b"))
   end
 
   # A process benchmark's run is its block's, of one iteration, with a

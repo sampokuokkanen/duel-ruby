@@ -84,7 +84,7 @@ class GivenFilesTest < DuelTest
     assert_equal ["in/s.rb (whole process)", "/else/s.rb (whole process)"], Duel.benchmarks.keys
     defined = Duel.benchmarks.fetch("in/s.rb (whole process)")
 
-    assert_equal({"name" => "in/s.rb (whole process)", "judge" => %w[timed peak_memory], "meta" => {},
+    assert_equal({"name" => "in/s.rb (whole process)", "judge" => %w[timed peak_memory], "meta" => {}, "file" => script,
                   "process" => {"command" => nil, "code" => nil, "runs" => nil, "script" => script}}, defined.to_h)
     assert_equal [script, {}], [defined.file, defined.hooks]
   ensure

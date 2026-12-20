@@ -70,7 +70,7 @@ module Duel
 
       # A benchmark, whose measures are the block's, or by default CPU
       # time per_iteration, two allocations and 1 KB per iteration.
-      def benchmark: (String name, ?judge: Array[String], ?process: Definition::process?, ?meta: Definition::meta, ?only: String?) ?{ (String side, Integer iterations, String label) -> Hash[String, untyped] } -> measures
+      def benchmark: (String name, ?judge: Array[String], ?process: Definition::process?, ?meta: Definition::meta, ?only: String?, ?file: String) ?{ (String side, Integer iterations, String label) -> Hash[String, untyped] } -> measures
 
       def benchmarks: (?String? side) -> Hash[String, Definition::summary]
 

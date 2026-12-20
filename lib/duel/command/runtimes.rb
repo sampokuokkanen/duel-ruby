@@ -44,6 +44,7 @@ module Duel
         given = DUELS.select { |_, names| names.any? { |name| settings[name] } }.keys
         given << "--runtime" if @runtime
         raise OptionParser::InvalidOption, "#{given.join(", ")} (duel runtimes compares one tree on the runtimes it's given)" unless given.empty?
+        raise OptionParser::InvalidOption, "--history (--list measures nothing to keep)" if settings.list && @history
 
         settings
       end
@@ -67,6 +68,8 @@ module Duel
         at = Time.now
         run = RuntimeRun.new(config, settings, runtimes(config), out:)
         Baseline.build(config, settings.candidate_dir || config.root, "the tree")
+        return list(run) if settings.list
+
         run.run
         if run.left_out.empty? && settings.pick(run.benchmarks.keys).empty?
           return nothing("nothing to compare", "no benchmark to compare#{settings.picked}")

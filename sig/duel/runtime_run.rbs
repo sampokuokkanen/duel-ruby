@@ -67,6 +67,9 @@ module Duel
 
     private
 
+    # Says which benchmarks a runtime doesn't have, and why.
+    def announce_missing: () -> void
+
     def failed_on: (String error) -> String?
 
     def named: [T] () { (String side) -> T } -> Hash[String, T]

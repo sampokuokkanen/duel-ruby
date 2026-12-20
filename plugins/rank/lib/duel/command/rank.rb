@@ -58,6 +58,8 @@ module Duel
         # (Built as `duel` builds the candidate: see Baseline.build.)
         Baseline.build(config, settings.candidate_dir || config.root, "the tree")
         ranking = Duel::Rank::Ranking.new(config, settings, out:)
+        return list(ranking) if settings.list
+
         results = ranking.run
         return nothing_to_rank(ranking, settings) if results.empty?
 

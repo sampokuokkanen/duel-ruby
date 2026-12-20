@@ -114,12 +114,13 @@ module Duel
   # runtimes` measures how they warm up too (--cold). +files+ are the paths
   # of those that the run is given (--file: see GivenFiles), or nil.
   # +exclude+ matches the names that the run leaves out, of those that
-  # +filter+ does (--exclude), or is nil.
+  # +filter+ does (--exclude), or is nil. +list+ is whether the run is to
+  # say what it would measure, and measure nothing (--list).
   # +confirm_gap+ is Runner::CONFIRM_GAP, but in Duel's
   # own tests, which needn't wait.
   Settings = Struct.new(:base, :base_dir, :candidate_dir, :filter, :jobs, :processes, :limit, :confidence, :warm, :force,
     :config_path, :timeout, :ruby, :pushed, :target, :time_limit, :accepted, :repository, :fit, :confirm_gap,
-    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files, :exclude) do
+    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files, :exclude, :list) do
     # @type self: singleton(Settings)
     def self.defaults = new(filter: //, jobs: 1, processes: PROCESSES, limit: 1.02, confidence: 0.99, warm: nil, force: false,
       timeout: TIMEOUT, time_limit: TIME_LIMIT, fit: [], confirm_gap: Runner::CONFIRM_GAP, by_engine: [])
@@ -281,13 +282,18 @@ module Duel
     def run
       CycleClock.prepare
       @started = monotonic
-      @dir = Lane.tmpdir
-      begin
-        compare_all
-      ensure
-        @prepared.reverse_each(&:stop)
-        FileUtils.rm_rf(@dir)
-        Resource.evict(@config.cache)
+      in_directory { compare_all }
+    end
+
+    # What #run would measure, measuring nothing (--list): the file that
+    # defines each benchmark, from the project's root where it's in it, by
+    # the benchmark's name. A worker of each version loads them.
+    # @api private
+    def list
+      in_directory do
+        @sides = prepare
+        load_benchmarks
+        @settings.pick(measurable).to_h { |name| [name, GivenFiles.short(@benchmarks.fetch(name).fetch("file"), @config.root)] }
       end
     end
 
@@ -341,6 +347,20 @@ module Duel
     private
 
     def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    # Runs the block with a directory for what the versions' resources and
+    # workers keep, and then stops them and removes it.
+    def in_directory
+      @dir = Lane.tmpdir
+      yield
+    ensure
+      @prepared.reverse_each(&:stop)
+      FileUtils.rm_rf(@dir)
+      Resource.evict(@config.cache)
+    end
+
+    # Has a worker of each version say what it loads (see #learn).
+    def load_benchmarks = lane_class.open(@config, @settings, @sides, processes: 1) { |lane| learn(lane) }
 
     # What #run does, with its versions prepared in its directory: it
     # measures the benchmarks that --filter and --exclude leave (see

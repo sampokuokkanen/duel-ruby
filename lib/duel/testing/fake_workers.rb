@@ -97,10 +97,11 @@ module Duel
       # block's too (of one iteration), with a "peak" of their own (by
       # default, 1 MB). Its +meta+ is what its kind of run knows of it (see
       # DSL#duel's meta:). With +only+, a version ("baseline" or
-      # "candidate"), only that version's workers define it.
-      def benchmark(name, judge: %w[timed counted], process: nil, meta: {}, only: nil, &measures)
+      # "candidate"), only that version's workers define it. Its +file+ is the
+      # one that defines it.
+      def benchmark(name, judge: %w[timed counted], process: nil, meta: {}, only: nil, file: "/fake/fake_duel.rb", &measures)
         @only[name] = only
-        @benchmarks[name] = {"name" => name, "judge" => judge, "process" => process, "meta" => meta}
+        @benchmarks[name] = {"name" => name, "judge" => judge, "process" => process, "meta" => meta, "file" => file}
         @measures[name] = measures || lambda do |side, iterations, _label|
           {"timed" => {"cpu" => iterations * per_iteration.fetch(side) { per_iteration.fetch("candidate") }}, "counted" => {"allocations" => iterations * 2},
            "heap" => iterations * 1024}

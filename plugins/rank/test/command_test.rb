@@ -80,6 +80,18 @@ class CommandTest < PluginTest
     assert_equal help.help.delete_prefix(Duel::CLI::USAGE), rank.help.delete_prefix(rank.banner)
   end
 
+  # --list prints the pairs it would rank, with their file.
+  def test_list
+    with_fake_workers do |workers|
+      rank_pair(workers)
+
+      assert_equal 0, rank_with(workers, "--list").first
+      assert_equal ["r: x before y\t/fake/fake_duel.rb\n", ""], [@out.string, @err.string]
+      assert_equal 0, rank_with(workers, "--list", "--filter", "nope").first
+      assert_equal ["", "duel: nothing to measure that matches --filter\n"], [@out.string, @err.string]
+    end
+  end
+
   def test_nothing_to_rank
     json = File.join(tmpdir, "rank.json")
     with_fake_workers do |workers|

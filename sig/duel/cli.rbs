@@ -53,6 +53,8 @@ module Duel
     @err: _Output
     @markdown: String?
     @json: String?
+    # Where --list prints what would be measured.
+    @listed: _Output
     # The runtime asked for (--runtime), as it was typed.
     @runtime: String?
     @settings: Settings?
@@ -100,6 +102,12 @@ module Duel
     def parse: () -> Settings
 
     private
+
+    # Readies a run that only lists what it would measure.
+    def listing: () -> void
+
+    # Prints what a run would measure.
+    def list: (Runner run) -> Integer
 
     # duel base: prints the commit a run compares with, or nothing.
     def show_base: (Array[String] argv) -> Integer

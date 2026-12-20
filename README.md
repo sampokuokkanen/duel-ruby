@@ -211,6 +211,7 @@ duel --base v1.4.0         # against any git ref
 duel --base last-release   # against the newest release tag before HEAD
 duel --filter "^parse:"    # only benchmarks whose names match (a regular expression)
 duel --exclude "huge"      # but not those whose names match
+duel --list                # only say which benchmarks it would measure
 duel --file perf/one.rb    # only what's in a file, whichever .duel.rb names
 duel --base ../old         # against a tree on disk, already built
 duel --candidate ../new    # a tree on disk, already built, against the baseline
@@ -220,6 +221,13 @@ A `--file` that defines no benchmark, such as any Ruby script, is
 measured whole, in processes of its own. `duel runtimes` takes `--file`
 too, and so does a plugin's `duel rank`. For more information, see
 [Compare on one file](docs/runtimes.md#compare-on-one-file).
+
+`--list` prints the name of each benchmark that the same command without
+it would measure, a tab, and the file that defines it, and measures
+nothing. Those go to standard output, one to a line, and anything else
+that Duel says goes to standard error, so `duel --list | cut -f1` is the
+names alone. It loads the benchmarks, so it builds your project first,
+but never the baseline.
 
 To see every option, such as `--processes`, `--timeout`, and `--limit`,
 run `duel --help`. To write the report in Markdown too, use

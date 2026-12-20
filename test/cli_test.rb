@@ -56,6 +56,39 @@ class CLITest < DuelTest
     assert_equal(/a|b/, Duel::CLI.regexp("a|b"))
   end
 
+  # --list prints what the candidate defines that a run would measure, to
+  # a program, and what else there is to say to a person. It builds the
+  # candidate, and measures nothing.
+  def test_list
+    root = File.realpath(tmpdir)
+    File.write(File.join(root, ".duel.rb"), %(Duel.configure { |c| c.build = "touch built" }))
+    File.write(File.join(root, "s.rb"), "1")
+    with_fake_workers do |workers|
+      workers.benchmark("b: 1", file: File.join(root, "duel", "b_duel.rb"))
+      workers.benchmark("a", file: "/elsewhere/a_duel.rb")
+      workers.benchmark("new", only: "candidate", file: File.join(root, "n.rb"))
+      status = Dir.chdir(root) { cli("--list", "--exclude", "new", "--file", "s.rb").run }
+
+      assert_equal [0, "b: 1\tduel/b_duel.rb\na\t/elsewhere/a_duel.rb\n"], [status, @out.string]
+      assert_match(/\Aduel: s.rb defines no benchmark, so it's measured whole.*\n\z/, @err.string)
+      assert_path_exists File.join(root, "built")
+      assert_equal %w[base-0 head-0], workers.made.map { |label, *| label.sub(/\d+\z/, "0") }.sort, "one of each"
+      refute(workers.log.any? { |_, op| op == "sample" })
+      assert_equal 2, workers.log.count { |_, op| op == "stop" }
+      candidate = FileUtils.mkdir_p(File.join(root, "other")).first
+
+      assert_equal 0, Dir.chdir(root) { cli("--list", "--filter", "nope", "--candidate", candidate).run }
+      assert_equal ["", "duel: nothing to measure that matches --filter\n"], [@out.string, @err.string]
+      assert_path_exists File.join(candidate, "built")
+    end
+    File.write(File.join(root, ".duel.rb"), %(Duel.configure { |c| c.build = "echo no && exit 1" }))
+
+    assert_equal [2, "duel: building the candidate (echo no && exit 1) failed:\nno\n"], [Dir.chdir(root) { cli("--list").run }, @err.string]
+    assert_nil cli.parse.list
+    assert_equal 2, cli("--list", "--json", "a", "--markdown", "b").run
+    assert_equal "duel: invalid option: --markdown, --json (--list measures nothing to report)\n", @err.string
+  end
+
   # --exclude, as --filter is.
   def test_exclude
     assert_nil cli.parse.exclude
@@ -137,6 +170,7 @@ class CLITest < DuelTest
               --exclude REGEXP             No benchmarks whose names match, though --filter does
               --file PATH                  Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is
                                            measured whole. Give it again for each other file
+              --list                       Print the name and file of each benchmark that would be measured, and measure nothing
               --jobs N                     Benchmarks measured at once (default: c.jobs, or one for every #{Duel::CPUS_PER_LANE} CPUs, as many as fit)
               --processes N                Worker processes per version (default: c.processes, or #{Duel::PROCESSES}, as many as fit in memory)
               --timeout SECONDS            Most a worker may take to load or answer (default: c.timeout, or #{Duel::TIMEOUT.round})

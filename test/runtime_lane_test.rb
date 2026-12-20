@@ -475,6 +475,42 @@ class RuntimeLaneTest < DuelTest
     end
   end
 
+  # A killed worker's error may be raised first, of several at once: it's
+  # the memory that's told of.
+  def test_what_a_killed_worker_says
+    with_fake_workers do |workers|
+      %w[a b].each { |name| workers.benchmark(name) }
+      workers.fail("head-1", "sample", "b", error: Duel::Failed.new("head-1 worker exited"))
+      lane(processes: 1) do |l|
+        l.compare("a")
+        over = Duel::TooMuchMemory.new("too much")
+        l.instance_variable_get(:@watch).define_singleton_method(:over) { over }
+
+        assert_same over, assert_raises(Duel::TooMuchMemory) { l.compare("b") }
+      end
+    end
+  end
+
+  # What's raised is what failed, though a worker can't let go either, and
+  # every worker is asked to.
+  def test_tearing_down
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.fail("base-1", "teardown", "a")
+      lane(processes: 1) do |l|
+        tearing = ->(&block) { l.send(:tearing_down, l.send(:firsts).values, "a", &block) }
+        error = Duel::TimeUp.new("oops")
+
+        assert_same error, assert_raises(Duel::TimeUp) { tearing.call { raise error } }
+        assert_equal %w[base-1 head-1 rt03-1], workers.requests("teardown").map(&:first)
+        assert_match(/\Abase-1/, assert_raises(Duel::Failed) { tearing.call { nil } }.message, "its own, where nothing else did")
+        workers.fail("base-1", "teardown", "a", error: nil)
+
+        assert_equal :done, tearing.call { :done }
+      end
+    end
+  end
+
   # CPU time alone is judged: the rest can't be compared between Rubies.
   def test_what_it_judges
     judging = Duel::RuntimeLane::JUDGING

@@ -1498,23 +1498,6 @@ class LaneTest < DuelTest
     end
   end
 
-  def test_what_failed_first
-    raised = lambda do |*errors|
-      errors.reduce(nil) do |cause, error|
-        raise error, cause: cause
-      rescue Duel::Failed, IOError => e
-        e
-      end
-    end
-    one, two, three = %w[one two three].map { |message| Duel::Failed.new(message) }
-
-    assert_same one, Duel::Lane.first_failure(raised.call(one, two, three))
-    assert_same one, Duel::Lane.first_failure(one)
-    closed = Duel::Failed.new("closed")
-
-    assert_same closed, Duel::Lane.first_failure(raised.call(IOError.new("pipe"), closed)), "the system's say less"
-  end
-
   def test_a_failure_thats_no_workers
     each = TriesEach.new
     with_fake_workers do |workers|

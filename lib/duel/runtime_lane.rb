@@ -74,11 +74,9 @@ module Duel
     def take_turns(name, result)
       return measure_process(name, result) if process_of(name)
 
-      begin
+      tearing_down(every_worker, name) do
         in_parallel(every_worker) { |worker| worker.request("setup", name) }
         measure(name, result)
-      ensure
-        tear_down(every_worker, name)
       end
     end
 
@@ -88,14 +86,12 @@ module Duel
     # raised. (Its workers may be gone: see RuntimeResult#error.)
     def leave_out(name, result, error)
       over = @watch.over
-      return leave_out_largest(name, result, over) if over
+      return leave_out_largest(result, over) if over
 
-      error = Lane.first_failure(error) #: Failed
       label = error.message.partition(/[ :]/).first
-      side, workers = @taking_part.find { |_, each| each.any? { |worker| worker.label == label } } || raise(error)
+      side, workers = @taking_part.find { |_, each| each.any? { |worker| worker.label == label } } || raise
       asked = @asked.values_at(label, label.partition("-").first).compact.first || SAMPLE
       @taking_part = @taking_part.except(side)
-      every_worker.each { |worker| let_go(worker, name) }
       # (A process that then runs where it failed fails at random, and may
       # on any.)
       result.failures[side] = RuntimeResult::Failure.new(error.message, !(process_of(name) && runs?(workers, name, asked)))
@@ -142,13 +138,12 @@ module Duel
     # runtime whose workers took the most, which were killed for it. But
     # where the workers had measured other benchmarks, it may be those'
     # garbage, so it's raised, for new ones (see Runner#compare_on).
-    def leave_out_largest(name, result, over)
+    def leave_out_largest(result, over)
       raise over unless @compared == 1
 
       side, workers = largest
       @watch.forget(workers)
       @taking_part = @taking_part.except(side)
-      every_worker.each { |worker| let_go(worker, name) }
       result.failures[side] = RuntimeResult::Failure.new(over.message, false)
       [over, SAMPLE]
     end

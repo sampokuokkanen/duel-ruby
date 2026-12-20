@@ -740,6 +740,29 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # --list says which benchmarks it would compare, and which a runtime
+  # doesn't have.
+  def test_list
+    with_fake_workers do |workers|
+      timed(workers, "a", 2, file: File.join(File.realpath(tmpdir), "project", "duel", "a_duel.rb"))
+      timed(workers, "only", 2, only: "candidate")
+      argv = %w[runtimes --list interpreter plain]
+      dir = FileUtils.mkdir_p(File.join(tmpdir, "project")).first
+      File.write(File.join(dir, ".duel.rb"), NAMED)
+
+      assert_equal 0, Dir.chdir(dir) { cli(*argv).run }
+      assert_equal ["a\tduel/a_duel.rb\n", "  not compared: only, which isn't defined on interpreter\n"], [@out.string, @err.string]
+      assert_equal 2, Dir.chdir(dir) { cli(*argv, "--history", "h").run }
+      assert_equal "duel: invalid option: --history (--list measures nothing to keep)\n", @err.string
+      assert_equal 2, workers.made.size
+      workers.fail("rt03-1", "new", error: Duel::Failed.new("rt03-1 worker exited"))
+
+      assert_equal 0, Dir.chdir(dir) { cli(*argv, "yjit").run }
+      assert_equal "a\tduel/a_duel.rb\n", @out.string
+      assert_match(/\A\nERROR yjit wasn't compared: rt03-1 worker exited/, @err.string)
+    end
+  end
+
   def test_nothing_to_compare
     with_fake_workers do |workers|
       outputs = File.join(tmpdir, "outputs")

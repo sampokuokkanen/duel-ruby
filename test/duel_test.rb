@@ -1181,7 +1181,7 @@ class DSLTest < DuelTest
   def test_what_the_runner_learns
     definition = Duel::Definition.new("a", %i[timed peak_memory], "/a_duel.rb", nil)
 
-    assert_equal({"name" => "a", "judge" => %w[timed peak_memory], "process" => nil, "meta" => {}}, definition.to_h)
+    assert_equal({"name" => "a", "judge" => %w[timed peak_memory], "process" => nil, "meta" => {}, "file" => "/a_duel.rb"}, definition.to_h)
   end
 
   # A benchmark's own hooks: lambdas (or procs), one of each there is,

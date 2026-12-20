@@ -35,7 +35,7 @@ class DSLTest < PluginTest
     assert_equal ["parse: ox before libxml", "parse: ox before 3", "parse: libxml before 3"], Duel.benchmarks.keys
     assert_equal Duel::Definition.new("parse: ox before libxml", %i[timed], __FILE__, body, hooks, nil, {"rank" => rank}, "libxml", nil, :thread, true), first
     assert_equal [:thread, true, false, false], [first.cpu, first.timed?, first.counted?, first.peak_memory?]
-    assert_equal({"name" => "parse: ox before libxml", "judge" => %w[timed], "process" => nil, "meta" => {"rank" => rank}}, first.to_h)
+    assert_equal({"name" => "parse: ox before libxml", "judge" => %w[timed], "process" => nil, "meta" => {"rank" => rank}, "file" => __FILE__}, first.to_h)
     assert_equal [3, "3", 1.1], Duel.benchmarks.fetch("parse: libxml before 3").then { |d| [d.entry, d.meta.fetch("rank").fetch("later"), d.meta.fetch("rank").fetch("limit")] }
     assert_equal({"parse" => {"order" => %w[ox libxml 3], "left_out" => {}}}, Duel.record("ranks"))
     {"head" => [:ox, :ox, "libxml"], "base" => ["libxml", 3, 3]}.each do |side, entries|

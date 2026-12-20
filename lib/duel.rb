@@ -106,7 +106,7 @@ module Duel
     # What the runner learns of it (with its +meta+, {} where it has
     # none).
     # @api private
-    def to_h = {"name" => name, "judge" => judge.map(&:to_s), "process" => process, "meta" => meta.to_h}
+    def to_h = {"name" => name, "judge" => judge.map(&:to_s), "process" => process, "meta" => meta.to_h, "file" => file}
   end
 
   # The iterations of a benchmark judged on its counts alone (see

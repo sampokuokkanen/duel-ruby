@@ -47,7 +47,7 @@ module Duel
 
     # What the runner learns of it (see #to_h).
     # @api private
-    type summary = { "name" => String, "judge" => Array[String], "process" => process?, "meta" => meta }
+    type summary = { "name" => String, "judge" => Array[String], "process" => process?, "meta" => meta, "file" => String }
 
     # What its kind of run knows of it, under each plugin's key: what a
     # worker can send.

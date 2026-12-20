@@ -103,6 +103,33 @@ class RunnerTest < DuelTest
     end
   end
 
+  # What it would measure, with the file of each, from the project's root.
+  # It leaves nothing running, nor its directory.
+  def test_list
+    with_fake_workers do |workers|
+      workers.benchmark("a", file: File.join(candidate, "duel", "a_duel.rb"))
+      workers.benchmark("b", file: "/else/b_duel.rb")
+      workers.benchmark("c")
+      prepared = []
+      config = Duel::Config.new(candidate)
+      config.prepare(:version) do |resource|
+        resource.at_stop { prepared << "stopped" }
+        {}
+      end
+      dirs = []
+      made = Duel::Lane.method(:tmpdir)
+      runner = Duel::Runner.new(config, settings(exclude: /c/), File.join(tmpdir, "base"), out: (out = StringIO.new))
+      found = stub(Duel::Lane, :tmpdir, -> { made.call.tap { |dir| dirs << dir } }) { runner.list }
+
+      assert_equal({"a" => "duel/a_duel.rb", "b" => "/else/b_duel.rb"}, found)
+      assert_empty out.string
+      assert_equal 2, workers.made.size, "one of each version"
+      assert_equal 2, workers.log.count { |_, op| op == "stop" }
+      assert_equal 2, prepared.count("stopped")
+      refute(dirs.any? { |dir| File.exist?(dir) })
+    end
+  end
+
   # Those to measure match --filter, and not --exclude, which wins.
   def test_what_it_picks
     names = %w[parse:a parse:huge emit:a]

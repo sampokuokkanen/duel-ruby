@@ -152,6 +152,7 @@ module Duel
     # the project's lock (see Lock).
     def execute
       settings = @settings = catch(:version) { parse } or return 0
+      listing if settings.list
       config = @config = settings.config_path ? Duel.load_config(settings.config_path) : Config.new
       # (.duel.rb's, but where an option says: c.limit, unless --limit.)
       config.run_settings.each { |name, value| set(settings, name, value) unless @given.include?(name) }
@@ -234,8 +235,34 @@ module Duel
     end
 
     # What the run does (see #execute), holding the project's lock: for
-    # `duel`, compares (see #compare).
-    def perform(config, settings) = compare(config, settings)
+    # `duel`, compares (see #compare), or lists the candidate's benchmarks.
+    def perform(config, settings)
+      return compare(config, settings) unless settings.list
+
+      candidate = settings.candidate_dir || config.root
+      Baseline.build(config, candidate, "the candidate")
+      list(Runner.new(config, settings, candidate, out: @out))
+    end
+
+    # Readies a run that only lists what it would measure (--list): that
+    # alone goes where it prints, for a program to read, and what else it
+    # says goes where its errors do. It has no report to write.
+    def listing
+      given = {"--markdown" => @markdown, "--json" => @json}.compact.keys
+      raise OptionParser::InvalidOption, "#{given.join(", ")} (--list measures nothing to report)" unless given.empty?
+
+      @listed = @out
+      @out = @err
+    end
+
+    # Prints what +run+ would measure, a line each: its name, a tab, and the
+    # file that defines it. It passes, whether there's any or not.
+    def list(run)
+      found = run.list
+      @out.puts "duel: nothing to measure#{run.settings.picked}" if found.empty?
+      found.each { |name, file| @listed.puts "#{name}\t#{file}" }
+      0
+    end
 
     # What the run does, as its report says it couldn't: "compare".
     def verb = "compare"
@@ -736,6 +763,7 @@ module Duel
         o.on("--file PATH", "Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is", "measured whole. Give it again for each other file") do |v|
           settings.files = settings.files.to_a | [CLI.file(v)]
         end
+        o.on("--list", "Print the name and file of each benchmark that would be measured, and measure nothing") { settings.list = true }
         o.on("--jobs N", Integer, "Benchmarks measured at once (default: c.jobs, or one for every #{CPUS_PER_LANE} CPUs, as many as fit)") do |v|
           given(settings, :jobs, v)
         end

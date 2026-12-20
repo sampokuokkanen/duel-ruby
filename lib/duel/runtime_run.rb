@@ -196,6 +196,11 @@ module Duel
 
     def measure_first = leaving_out { super }
 
+    def load_benchmarks
+      leaving_out { super }
+      announce_missing
+    end
+
     # What #run does, with every runtime prepared.
     def compare_all
       raise Error, "duel runtimes compares CPU time, which c.measure(\"cpu\", skip: true) leaves out" if config.skip?("cpu")
@@ -221,6 +226,11 @@ module Duel
         "(a #{(settings.confidence * 100).round(1)}% interval, #{interval_over})"
       described.each { |name, ruby| out.puts "  #{name}: #{ruby}" }
       runtimes.each_value { |runtime| announce_gems(runtime) }
+      announce_missing
+    end
+
+    # Says which benchmarks a runtime doesn't have, and why.
+    def announce_missing
       unloaded.each { |runtime, files| files.each { |file, why| out.puts "  can't load on #{runtime}: #{file} (#{why})" } }
       undefined.each { |runtime, missing| missing.each { |name| out.puts "  not compared: #{name}, which isn't defined on #{runtime}" } }
     end

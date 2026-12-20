@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--list` prints the name and file of each benchmark that a run would
+  measure, without measuring any, for `duel`, `duel runtimes`,
+  `duel rank` and `duel ruby-bench`.
 - `--exclude REGEXP` (or `DUEL_EXCLUDE`) leaves out the benchmarks whose
   names match, of those that `--filter` picks, for every command that
   takes `--filter`. The JSON report's settings have it as `exclude`.

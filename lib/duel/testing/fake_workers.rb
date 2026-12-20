@@ -86,7 +86,7 @@ module Duel
         @only[name] = only
         @benchmarks[name] = {"name" => name, "judge" => judge, "process" => process, "meta" => meta}
         @measures[name] = measures || lambda do |side, iterations, _label|
-          {"timed" => {"cpu" => iterations * per_iteration.fetch(side)}, "counted" => {"allocations" => iterations * 2},
+          {"timed" => {"cpu" => iterations * per_iteration.fetch(side) { per_iteration.fetch("candidate") }}, "counted" => {"allocations" => iterations * 2},
            "heap" => iterations * 1024}
         end
       end
@@ -169,7 +169,12 @@ module Duel
           @label = label
         end
 
-        def side = Side::LABELS.invert.fetch(label.split("-").first)
+        # Its version, or of a run on more than two runtimes, "runtime 3",
+        # and on (see Side.name_of).
+        def side
+          named = label.partition("-").first
+          Side::LABELS.invert.fetch(named) { "runtime #{named.delete_prefix("rt").delete_prefix("0")}" }
+        end
 
         def benchmarks = @workers.benchmarks(side)
 
@@ -203,17 +208,17 @@ module Duel
 
         def sample(name, n, runs: 1, count: false) = request("sample", name, n: n, runs: runs, count: count)
 
-        def description = @workers.rubies.fetch(side)
+        def description = its(@workers.rubies)
 
-        def extensions = @workers.extensions.fetch(side)
+        def extensions = its(@workers.extensions)
 
-        def twice = @workers.twice.fetch(side)
+        def twice = its(@workers.twice)
 
-        def foreign = @workers.foreign.fetch(side)
+        def foreign = its(@workers.foreign)
 
-        def gem_dirs = @workers.gem_dirs.fetch(side)
+        def gem_dirs = its(@workers.gem_dirs)
 
-        def broken = @workers.broken.fetch(side)
+        def broken = its(@workers.broken)
 
         # A run of a process benchmark (logged as a "run" of the benchmark
         # whose process it is).
@@ -223,6 +228,10 @@ module Duel
 
           request("run", found.first, process: process)
         end
+
+        # What +each+ has for its version: a third runtime's is the
+        # candidate's, unless a test says.
+        def its(each) = each.fetch(side) { each.fetch("candidate") }
 
         def stop
           @stopped = true

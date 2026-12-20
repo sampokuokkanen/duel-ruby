@@ -2,21 +2,14 @@ module Duel
   # The report of `duel runtimes`, as text, Markdown and JSON.
   # @api private
   class RuntimeReport
-    # A comparison, with its results.
-    type compared = [RuntimeComparison, Array[Result]]
-
-    @compared: Array[compared]
-    @settings: Settings
+    @run: RuntimeRun
     @exit: Integer
-    @first: RuntimeComparison
-    @results: Array[Hash[String, Result]]
     @timed: Array[String]
-    @failed: Hash[String, String]
 
     # A run that didn't compare.
     def self.note: (String status, Integer exit, String message, Settings settings) -> JSONReport::report
 
-    def initialize: (Array[compared] compared, failed: Hash[String, String], settings: Settings, exit: Integer) -> void
+    def initialize: (RuntimeRun run, exit: Integer) -> void
 
     def text: () -> String
 
@@ -26,13 +19,17 @@ module Duel
 
     private
 
-    def names: () -> Array[String]
+    # A runtime, by its side.
+    def runtime: (String side) -> JSONReport::report
 
-    def means: () -> Array[GeometricMean?]
+    # What a comparison found.
+    def compared: (RuntimeComparison comparison) -> JSONReport::report
 
     def notes: () -> Array[String]
 
     def table: () -> [Array[String], Array[Array[String]], Array[String]]
+
+    def cell: (RuntimeComparison comparison, RuntimeResult? result) -> String
 
     def benchmark: (Result result, RuntimeComparison comparison) -> JSONReport::report
   end

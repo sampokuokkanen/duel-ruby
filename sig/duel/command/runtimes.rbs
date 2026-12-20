@@ -13,16 +13,6 @@ module Duel
 
       private
 
-      # Runs the comparisons: those that ran, with their results, and why
-      # each of the rest couldn't, by its runtime's name.
-      def compare: (Array[RuntimeComparison] comparisons) -> [Array[RuntimeReport::compared], Hash[String, String]]
-
-      # Says that a comparison was left out, and returns why.
-      def left_out: (RuntimeComparison comparison, Exception error) -> String
-
-      # What an error says, after what it is, unless it's one of Duel's.
-      def why: (Exception error) -> String
-
       # The runtimes to compare, the first first.
       def runtimes: (Config config) -> Array[Runtime]
 

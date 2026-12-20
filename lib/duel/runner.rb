@@ -143,9 +143,14 @@ module Duel
     # were a byte longer could measure slower in every one.
     LABELS = {"baseline" => "base", "candidate" => "head"}.freeze
 
+    # The name of the +index+th (from 0) of the sides of a run that may
+    # have more than two (see RuntimeRun): "baseline", "candidate",
+    # "runtime 3"...
+    def self.name_of(index) = LABELS.keys.fetch(index) { "runtime #{index + 1}" }
+
     # What its workers, and its version's resources, are named for: "base"
-    # or "head".
-    def label = LABELS.fetch(name)
+    # or "head", or of a run's "runtime 3", "rt03".
+    def label = LABELS.fetch(name) { "rt#{name.delete("^0-9").rjust(2, "0")}" }
 
     # +given+, its environment (#env, or a worker's, with what its prepare
     # blocks set too), with its runtime's options, if it has one (see
@@ -324,21 +329,32 @@ module Duel
     def compare_all
       @sides = prepare
       fit
-      names, results = with_lanes do |lanes|
-        first = lanes.first #: Lane
-        @benchmarks = first.benchmarks
-        @records = first.records
-        @only_on = first.only_on
-        @broken = first.broken
-        @rubies = first.rubies
-        found = fit_names(measurable.grep(@settings.filter))
-        announce(found)
-        [found, measure_all(lanes, found)]
-      end
+      names, results = measure_first
       confirm(results.select { |r| r.worse.any? })
       conclude(results, names)
       report(results, @seconds = monotonic - @started)
       results
+    end
+
+    # Measures every benchmark for the first time: their names, and their
+    # results.
+    def measure_first
+      with_lanes do |lanes|
+        first = lanes.first #: Lane
+        learn(first)
+        found = fit_names(measurable.grep(@settings.filter))
+        announce(found)
+        [found, measure_all(lanes, found)]
+      end
+    end
+
+    # Keeps what +lane+'s workers said as they started.
+    def learn(lane)
+      @benchmarks = lane.benchmarks
+      @records = lane.records
+      @only_on = lane.only_on
+      @broken = lane.broken
+      @rubies = lane.rubies
     end
 
     # The names of the benchmarks the run measures, of those that --filter
@@ -417,33 +433,41 @@ module Duel
     def prepare
       given = find_rubies
       default_by_engine(given)
-      given.each_value do |side|
-        ruby = side.ruby #: String
-        side.env = Rubies.by_name(ruby, side.env, File.join(@dir, "#{side.label}-ruby"))
-        side.env = Resource.prepare(@config.prepares.fetch(:version), File.join(@dir, side.label), side.label, side.root,
-          env: side.env, ruby: side.ruby, timeout: @settings.timeout, cache: @config.cache, so_far: true) { |resource| @prepared << resource }
-        check_gc(side)
-        side.env = side.env.merge(MODE => mode.to_s, SIDE => side.label)
-      end
+      given.each_value { |side| prepare_side(side) }
+    end
+
+    # Runs +side+'s Config#prepare(:version) blocks (see #prepare).
+    def prepare_side(side)
+      ruby = side.ruby #: String
+      side.env = Rubies.by_name(ruby, side.env, File.join(@dir, "#{side.label}-ruby"))
+      side.env = Resource.prepare(@config.prepares.fetch(:version), File.join(@dir, side.label), side.label, side.root,
+        env: side.env, ruby: side.ruby, timeout: @settings.timeout, cache: @config.cache, so_far: true) { |resource| @prepared << resource }
+      check_gc(side)
+      side.env = side.env.merge(MODE => mode.to_s, SIDE => side.label)
     end
 
     # Each side (see #sides), its Ruby and engine found, with the
     # environment they need. One that can't be, or whose runtime asks for
     # what its Ruby doesn't have, is an Error.
     def find_rubies
-      choice = @settings.ruby || @config.ruby
       given = sides
       raise Error, "a run's sides are #{Side::LABELS.keys.join(" and ")}, not #{given.keys.join(", ")}" unless given.keys.sort == Side::LABELS.keys
 
       given.each do |name, side|
         raise Error, "the #{name} side is named #{side.name.inspect}" unless side.name == name
 
-        runtime = side.runtime ||= @settings.runtime
-        side.ruby = Rubies.find(runtime&.ruby || side.ruby || choice, side.root, side.name)
-        side.engine = runtime ? runtime.engine(side.ruby) : Rubies.engine(side.ruby)
-        side.env = (runtime ? runtime.environment(side.ruby, side.engine) : Rubies.environment(side.ruby)).merge(side.env.to_h)
-        check_gc(side)
+        find_ruby(side)
       end
+    end
+
+    # Finds +side+'s Ruby, and its engine and environment (see
+    # #find_rubies).
+    def find_ruby(side)
+      runtime = side.runtime ||= @settings.runtime
+      side.ruby = Rubies.find(runtime&.ruby || side.ruby || @settings.ruby || @config.ruby, side.root, side.name)
+      side.engine = runtime ? runtime.engine(side.ruby) : Rubies.engine(side.ruby)
+      side.env = (runtime ? runtime.environment(side.ruby, side.engine) : Rubies.environment(side.ruby)).merge(side.env.to_h)
+      check_gc(side)
     end
 
     # Sets the settings that nothing else did (Settings#by_engine) to the
@@ -523,8 +547,8 @@ module Duel
       available = Memory.available or return
       limit = @settings.most_memory
       room = [available - RESERVE, limit].compact.min #: Integer
-      taken = Lane.open(@config, @settings, @sides, processes: 1) { available - (Memory.available || available) }
-      said = 2 * @config.worker_memory
+      taken = lane_class.open(@config, @settings, @sides, processes: 1) { available - (Memory.available || available) }
+      said = @sides.size * @config.worker_memory
       growth = @sides.each_value.map { |side| JIT_GROWTH.fetch(side.engine, 1.0) }.max
       pair = [(taken * HEADROOM * growth).ceil, said].max
       return unless pair.positive?
@@ -546,9 +570,9 @@ module Duel
     # would run more anyway.
     def fit_limit
       limit = @config.worker_limit or return
-      fewer = lower([limit / 2, 1].max)
+      fewer = lower([limit / @sides.size, 1].max)
       @out.puts "Its plugins' resources allow #{Runner.count(limit, "worker")} at once, as they say, so to fit: #{fewer}" if fewer
-      running = 2 * @settings.jobs * @settings.processes
+      running = @sides.size * @settings.jobs * @settings.processes
       return if running <= limit
 
       raise Error, "#{@settings.jobs} at a time of #{Runner.count(@settings.processes, "worker")} of each version run #{running} workers " \
@@ -623,7 +647,10 @@ module Duel
     # mutant:disable -- whether it's over workers is only how fast: results judged over pairs have no workers' medians to find
     def across_of(results) = Across.new(results, confidence: @settings.confidence, by_process: Lane.by_process?(@settings.processes, @settings.confidence))
 
-    def open_lane = Lane.new(@config, @settings, @sides, deadline:, judging:, measuring:)
+    # The kind of lane it measures on.
+    def lane_class = Lane
+
+    def open_lane = lane_class.new(@config, @settings, @sides, deadline:, judging:, measuring:)
 
     # How its lanes judge a benchmark (see Judging): `duel`'s way. A kind
     # of run that judges in its own way gives its own, as duel-rank's
@@ -739,14 +766,17 @@ module Duel
       @lock.synchronize { @ended[name] = now }
     end
 
-    def errored(name, error) = Result.new(name).tap { |r| r.error = Message.why(error) }
+    def errored(name, error) = failed_result(name, Message.why(error))
+
+    # The result of a benchmark that has none but its +error+.
+    def failed_result(name, error) = Result.new(name).tap { |result| result.error = error }
 
     # A benchmark the run reached its time limit before it measured: an
     # error, so the run fails. (Each lane's thread adds to the list.)
     # mutant:disable -- CRuby's Array#<< is atomic anyway, and JRuby's isn't
     def unmeasured(name)
       @lock.synchronize { @unmeasured << name }
-      Result.new(name).tap { |r| r.error = "not measured: the run reached its time limit (#{limit_text})" }
+      failed_result(name, "not measured: the run reached its time limit (#{limit_text})")
     end
 
     def limit_text = "#{@settings.time_limit.round}s, --time-limit"

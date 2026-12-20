@@ -1396,7 +1396,7 @@ class LaneTest < DuelTest
       end
       lane.define_singleton_method(:measure_process) do |name, _|
         @peaks = {"baseline" => [], "candidate" => []}
-        4.times { |i| sampled(name, 1, bases.fetch(i % 2), candidates.fetch(i % 2), base_first: i.odd?, runs: 1, count: false) }
+        4.times { |i| sampled(name, 1, [bases.fetch(i % 2), candidates.fetch(i % 2)], first: i + 1, runs: 1, count: false) }
       end
       result = lane.compare("p")
 

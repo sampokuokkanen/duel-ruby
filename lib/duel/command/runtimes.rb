@@ -1,16 +1,15 @@
 # frozen_string_literal: true
 
 require_relative "../cli"
-require_relative "../message"
-require_relative "../runtime_comparison"
 require_relative "../runtime_report"
+require_relative "../runtime_run"
 
 module Duel
   # The commands of `duel` registered with Duel.command, which `duel
   # NAME` requires from duel/command/NAME.
   module Command
     # `duel runtimes`: compares the same code on two or more runtimes (see
-    # Runtime), each with the first. It runs as `duel` does, so it's a
+    # Runtime), every one with every other. It runs as `duel` does, so it's a
     # CLI, and it sets no step outputs.
     # @api private
     class Runtimes < CLI
@@ -55,58 +54,19 @@ module Duel
       def usage = USAGE
 
       def perform(config, settings)
-        found = runtimes(config)
-        first = found.fetch(0)
-        others = found.drop(1)
+        run = RuntimeRun.new(config, settings, runtimes(config), out:)
         Baseline.build(config, settings.candidate_dir || config.root, "the tree")
-        since = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        comparisons = others.map { |other| RuntimeComparison.new(config, settings, first, other, out:, since:) }
-        compared, failed = compare(comparisons)
-        if failed.empty? && compared.flat_map { |comparison, results| results + comparison.undefined.values.flatten }.empty?
+        run.run
+        if run.left_out.empty? && run.benchmarks.keys.grep(settings.filter).empty?
           return nothing("nothing to compare", "no benchmark to compare#{" that matches --filter" unless settings.filter.source.empty?}")
         end
 
-        status = (failed.empty? && compared.reject { |comparison, results| comparison.passed?(results) }.empty?) ? 0 : 1
-        report = RuntimeReport.new(compared, failed:, settings:, exit: status)
-        out.puts report.text if others.size > 1
+        status = run.passed? ? 0 : 1
+        report = RuntimeReport.new(run, exit: status)
+        out.puts report.text if run.runtimes.size > 2
         publish(-> { report.markdown }, -> { report.to_h })
         status
       end
-
-      # Runs +comparisons+, and returns those that ran, with their results,
-      # and why each of the rest couldn't, by its runtime's name: one whose
-      # workers don't start, say, keeps none of what the others measured.
-      # (Whatever it raises, as a prepare block may raise anything.) Where
-      # none ran, it fails as the first one did. Each is checked before any
-      # is measured, which may take long: a runtime whose Ruby isn't
-      # installed, or doesn't have its JIT, is a mistake that stops them all,
-      # but one whose Ruby doesn't start is left out too.
-      def compare(comparisons)
-        compared = [] #: Array[RuntimeReport::compared]
-        errors = {} #: Hash[String, String]
-        ready = comparisons.select do |comparison|
-          comparison.check
-        rescue Failed => e
-          errors[comparison.candidate.name] = left_out(comparison, e)
-          false
-        end
-        ready.each do |comparison|
-          compared << [comparison, comparison.run]
-        rescue StandardError, ScriptError => e
-          errors[comparison.candidate.name] = left_out(comparison, e)
-        end
-        errors.each_value { |error| raise Error, error } if compared.empty?
-
-        [compared, errors]
-      end
-
-      # Says that +comparison+ was left out, and returns why: +error+.
-      def left_out(comparison, error)
-        why(error).tap { |why| out.puts "\nERROR #{comparison.candidate.name} wasn't compared: #{why}" }
-      end
-
-      # What +error+ says, after what it is, unless it's one of Duel's.
-      def why(error) = error.is_a?(Error) ? Message.text(error.message) : Message.why(error)
 
       # The runtimes to compare, the first first: those asked for, or else
       # every one that +config+ names, after the runner's Ruby where that's

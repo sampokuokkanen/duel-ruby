@@ -26,7 +26,13 @@ module Duel
 
     def initialize: (Array[_Worker] workers, ?limit: Integer?, ?jobs: Integer, ?available: ^() -> Integer?) -> void
 
-    def check: (_Worker worker) -> void
+    def check: (_Worker worker) -> nil
+
+    # What workers took when each was last read, in all.
+    def taken: (Array[_Worker] workers) -> Integer
+
+    # Leaves workers out from now on.
+    def forget: (Array[_Worker] workers) -> void
 
     private
 

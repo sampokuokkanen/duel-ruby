@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than on the first. It needs no copy of the tree, and no ratio fails it.
   It leaves out a file or a benchmark that one of them can't run, or a
   runtime that doesn't start, and says why.
+- `duel runtimes` measures every runtime in turns, and each benchmark
+  once, so every pair of them is compared on the same samples: the table
+  has the second and third of three next to each other, and the JSON
+  report has every pair (`pairs`).
 - The geometric mean of `duel runtimes` has a confidence interval, and is
   too close to call where that has 1 in it.
 - `Duel.runtime`, the name of the runtime a worker runs on, for a file of

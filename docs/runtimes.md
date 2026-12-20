@@ -133,16 +133,23 @@ duel runtimes +yjit              # YJIT, with the Ruby that runs Duel as it is
 ```
 
 Each is compared with the first, and with more than two, a table shows
-them all:
+them all. With three, it has the other pair too:
 
 ```
 CPU time, next to interpreter's:
-  benchmark        yjit          zjit
-  loop             6.91x faster  1.78x faster
-  strings          1.24x faster  1.15x faster
-  geometric mean   2.93x faster  1.43x faster
+  benchmark       yjit           zjit          zjit next to yjit
+  loop            15.17x faster  7.25x faster  2.09x slower
+  strings         same           1.04x faster  1.04x faster
+  geometric mean  3.90x faster   2.75x faster  1.42x slower
 ```
 
+- **They're all measured together.** The workers of every runtime take
+  turns, so whatever slows your machine for a while slows each alike, and
+  each benchmark is measured once, however many runtimes there are. Every
+  pair of them is judged on the same samples, until the closest is
+  settled. With more than three runtimes, the JSON report has the pairs
+  without the first (see `pairs` in
+  [its reference](json.md#the-report-of-duel-runtimes)).
 - **It compares CPU time alone.** Rubies count objects and instructions
   differently, so those counts can't be compared. Process benchmarks are
   compared on their process's CPU time. A benchmark that's judged on its
@@ -153,10 +160,11 @@ CPU time, next to interpreter's:
   that's too close to call itself, as leaving those out would favor
   whatever differs most. It's the mean of your benchmarks, and says
   nothing sure about code that they don't run.
-- **No ratio fails it.** It fails when a benchmark doesn't work on either
+- **No ratio fails it.** It fails when a benchmark doesn't work on any
   runtime, when the run reaches its time limit, or when nothing could be
-  timed on both. It also fails when a runtime doesn't start, but still
-  reports the others.
+  timed on both the first and another. It also fails when a runtime
+  doesn't start, but still reports the others. Without the first, though,
+  there's nothing to compare the others with.
 - **`--time-limit` is for the whole run**, however many runtimes there
   are. Raise it for many of them, and list those that matter most first.
 - **It runs one tree:** yours as it is, or `--candidate`'s. You need no
@@ -170,14 +178,14 @@ It takes `duel`'s options, such as `--filter`, `--warm`, `--markdown`,
 and `--json` (see
 [The report of `duel runtimes`](json.md#the-report-of-duel-runtimes)).
 
-Where either runtime is JRuby or TruffleRuby, Duel warms both up for up
+Where any runtime is JRuby or TruffleRuby, Duel warms each up for up
 to a minute, until they're steady. JRuby's timings vary more between
 processes than CRuby's do, so small differences are more often too close
 to call there.
 
 ## See what a runtime can't run
 
-When a file of benchmarks doesn't load on one of the two (it raises,
+When a file of benchmarks doesn't load on one of them (it raises,
 exits, or runs out of stack), or a benchmark raises an error, crashes or
 hangs there, `duel runtimes` compares the rest, and says what's missing
 and why. It leaves out every benchmark of a file that doesn't load, even
@@ -193,13 +201,15 @@ counts objects can't run on zruby: NoMethodError: undefined method 'stat' for mo
 Compared 1 of 3 benchmarks
 ```
 
-When a benchmark fails on one, Duel has the other do all that the first
-had done of it (or as much as it can in the time of a warm-up, or 10
+When a benchmark fails on one of several runtimes, Duel measures it
+again on the rest, as the first try was in turns with the one that
+failed. When it fails on all but one, Duel has that one do all that the
+last to fail had done of it (or as much as it can in the time of a warm-up, or 10
 seconds if that's longer). Where it fails there too, the benchmark is
 broken, and so the run fails. So is a process benchmark that then runs
 where it had failed, as it fails at random. (Another that fails at
-random may still pass on the other, and be listed as a gap.) A file that
-loads on neither is an error too. And `duel`, with `--runtime` or
+random may still pass on another, and be listed as a gap.) A file that
+loads on none is an error too. And `duel`, with `--runtime` or
 without, stays strict: there, a file that doesn't load may be a
 regression.
 
@@ -212,8 +222,9 @@ duel("parse: coerced") { MyLib.coerce(INPUT) } unless RUBY_ENGINE == "zruby"
 duel("parse: natively") { MyLib.native_parse(INPUT) } unless Duel.runtime == "jruby_c1"
 ```
 
-`duel runtimes` lists the benchmarks that only one of the runtimes
-defines, and leaves them out of the geometric mean.
+`duel runtimes` lists the benchmarks that some of the runtimes don't
+define, compares each on those that do, and leaves them out of the
+geometric mean.
 
 ## Give each Ruby its gems
 

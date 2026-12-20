@@ -39,7 +39,7 @@ module Duel
     def leave_out: (String name, RuntimeResult result, Failed error) -> [Failed, Array[Lane::asked]]
 
     # Leaves out the runtime whose workers took the most memory.
-    def leave_out_largest: (String name, RuntimeResult result, TooMuchMemory over) -> [Failed, Array[Lane::asked]]
+    def leave_out_largest: (RuntimeResult result, TooMuchMemory over) -> [Failed, Array[Lane::asked]]
 
     # Kills the largest runtime's workers where all take too much memory.
     def watched: (WorkerProcess worker) -> TooMuchMemory?

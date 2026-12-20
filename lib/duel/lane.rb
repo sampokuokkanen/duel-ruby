@@ -215,22 +215,14 @@ module Duel
         set_up(name, result)
         return result if result.skipped
 
-        begin
-          measure(name, result)
-        ensure
-          tear_down(every_worker, name)
-        end
+        tearing_down(every_worker, name) { measure(name, result) }
       end
       result.seconds = monotonic - started
       result
     rescue Failed => e
-      # (Its worker was killed, so what's raised may be what that did.)
-      over = @watch.over
-      raise over if over
       raise unless @judging.tries_each?
 
-      first = Lane.first_failure(e)
-      label, failed, others = failed_in(first) || raise
+      label, failed, others = failed_in(e) || raise
       asked = @asked.values_at(label, Side::LABELS.fetch(failed)).compact.first || [[["sample", {n: 1, runs: 1, count: false}], 1]]
       raise unless runs?(others, name, asked)
       # (A process that then runs where it failed fails at random, and may
@@ -239,15 +231,8 @@ module Duel
 
       Result.new(name).tap do |result|
         result.unable = failed
-        result.error = first.message
+        result.error = e.message
       end
-    end
-
-    # What failed first, of +error+ and what it was raised in the wake of:
-    # a worker that crashed fails to tear down too.
-    def self.first_failure(error)
-      cause = error.cause
-      cause.instance_of?(Failed) ? first_failure(cause) : error
     end
 
     # Profiles of the benchmark on each version (+n+ iterations a
@@ -257,12 +242,11 @@ module Duel
       return unless @profiler
       on_time
 
-      # @type var sides: Hash[String, WorkerProcess]?
       sides = firsts
-      sides.each_value { |worker| worker.request("setup", name) }
-      sides.transform_values { |worker| worker.request("profile", name, n: n, runs: PROFILE_SAMPLES) }
-    ensure
-      tear_down(sides.values, name) if sides
+      tearing_down(sides.values, name) do
+        sides.each_value { |worker| worker.request("setup", name) }
+        sides.transform_values { |worker| worker.request("profile", name, n: n, runs: PROFILE_SAMPLES) }
+      end
     end
 
     private
@@ -357,15 +341,20 @@ module Duel
       nil
     end
 
-    # Tears +name+ down in +workers+, unless this thread is being killed
-    # (Ctrl-C, or a cancelled job's SIGTERM: see Runner#measure_all). Then
-    # a worker may still be taking a sample, and its lane is stopped next
-    # anyway: a teardown would wait for the sample to end, and take its
-    # reply for the teardown's.
-    def tear_down(workers, name)
-      return if Thread.current.status == "aborting"
-
+    # What the block returns, once +name+ is torn down in +workers+. Where
+    # it fails, that's what is raised, whatever tearing down does: a worker
+    # that's gone can't. (An ensure would tear down too where this thread
+    # is killed, by Ctrl-C, or a cancelled job's SIGTERM: see
+    # Runner#measure_all. Then a worker may still be taking a sample, and
+    # its lane is stopped next anyway: a teardown would wait for the sample
+    # to end, and take its reply for the teardown's.)
+    def tearing_down(workers, name)
+      done = yield
       workers.each { |worker| worker.request("teardown", name) }
+      done
+    rescue
+      workers.each { |worker| let_go(worker, name) }
+      raise
     end
 
     # How a benchmark runs as a process of its own, or nil where it's no

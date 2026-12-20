@@ -88,9 +88,6 @@ module Duel
     type asked = [[String, Hash[Symbol, Integer | bool]], Integer]
     @asked: Hash[String, Array[asked]]
 
-    # What failed first, of an error and its causes.
-    def self.first_failure: (Exception error) -> Exception
-
     # The files that each version's workers went on without, with why.
     def broken: () -> Hash[String, Hash[String, String]]
 
@@ -137,8 +134,8 @@ module Duel
     # Tears a benchmark down in a worker, if it's set up there.
     def let_go: (WorkerProcess worker, String name) -> void
 
-    # Tears a benchmark down in the workers, unless this thread is being killed.
-    def tear_down: (Array[WorkerProcess] workers, String name) -> void
+    # What the block returns, once a benchmark is torn down in +workers+.
+    def tearing_down: [T] (Array[WorkerProcess] workers, String name) { () -> T } -> T
 
     # How a benchmark runs as a process of its own, or nil.
     def process_of: (String name) -> Definition::process?

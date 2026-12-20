@@ -13,10 +13,12 @@ module Duel
     @broken: String?
     @pairs: Hash[[String, String], Result::timed]
     @failures: Hash[String, Failure]
+    @footprints: Hash[String, Footprint]
 
     attr_reader pairs: Hash[[String, String], Result::timed]
     attr_reader failures: Hash[String, Failure]
     attr_reader broken: String?
+    attr_reader footprints: Hash[String, Footprint]
     attr_accessor medians: Hash[String, Array[Metric::value]]?
     attr_accessor lane: Integer
 

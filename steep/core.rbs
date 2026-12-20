@@ -140,3 +140,10 @@ end
 class Gem::Platform
   RUBY: String
 end
+
+# ZJIT, since Ruby 4.0: rbs's core has YJIT alone.
+class RubyVM
+  module ZJIT
+    def self.stats: () -> Hash[Symbol, Integer]
+  end
+end

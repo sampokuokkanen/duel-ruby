@@ -160,6 +160,7 @@ CPU time, next to interpreter's:
   that's too close to call itself, as leaving those out would favor
   whatever differs most. It's the mean of your benchmarks, and says
   nothing sure about code that they don't run.
+- **It reports memory too** (see [Compare memory](#compare-memory)).
 - **No ratio fails it.** It fails when a benchmark doesn't work on any
   runtime, when the run reaches its time limit, or when nothing could be
   timed on both the first and another. It also fails when a runtime
@@ -182,6 +183,39 @@ Where any runtime is JRuby or TruffleRuby, Duel warms each up for up
 to a minute, until they're steady. JRuby's timings vary more between
 processes than CRuby's do, so small differences are more often too close
 to call there.
+
+### Compare memory
+
+A faster JIT may not be worth the memory that it takes, so a second
+table shows how much each runtime takes for each benchmark:
+
+```
+Memory, once each has done the same work:
+  benchmark  interpreter  yjit                    zjit                    zruby
+  loop       27.0MB       26.7MB (48KB for code)  28.2MB (32KB for code)  16.0MB
+  strings    27.7MB       27.8MB (48KB for code)  28.7MB (48KB for code)  216.1MB
+```
+
+Once a benchmark is timed, Duel starts a new process on each runtime,
+which runs nothing but that benchmark, as many times on each, with the
+garbage collector working as usual. Then Duel reads the process's
+resident memory. It's what your system has given the process, with the
+Ruby itself and your code in it. Duel takes off what Duel itself takes:
+the memory of one of its workers with nothing loaded, less that of the
+same Ruby doing nothing.
+
+Keep these in mind:
+
+- **Duel gives no verdict on memory**, and no interval. Each number is
+  from one process, and on CRuby, another is within a few percent of it.
+- **JRuby's says more about the JVM than about your code.** The JVM takes
+  memory for its heap ahead of time, and returns little of it. To see how
+  little your code can run in, limit the heap with
+  `options: "-J-Xmx256m"`, say.
+- **The memory for code** is what YJIT or ZJIT has for the machine code
+  that it makes, and is part of the total. Other JITs don't say.
+- **A process benchmark's** is the most that its own process took, with
+  nothing taken off.
 
 ## See what a runtime can't run
 

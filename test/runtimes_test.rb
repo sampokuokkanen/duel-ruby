@@ -327,7 +327,52 @@ class RuntimesTest < DuelTest
       assert_equal "other, next to first: 1.10x slower (the geometric mean of its benchmarks: 1.100)\n", said.call(nil)
       assert_includes said.call([0.99, 1.1**2 / 0.99], 0.5), "too close to call"
       assert_operator report(run).to_h.fetch("runtimes").first.fetch("geometric_mean_interval").first, :<, 1.0
-      assert_equal "  geometric mean  too close to call\n", report(run).text.lines.last
+      assert_includes report(run).markdown, "\n| geometric mean | too close to call |\n"
+    end
+  end
+
+  # What each takes, where that could be measured: a table of its own,
+  # with the first runtime's too.
+  def test_memory
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      timed(workers, "b|c", 2)
+      timed(workers, "just here", 2, only: "candidate")
+      workers.resident.default_proc = ->(_, label) { label.start_with?("base") ? 10 << 20 : 41.5 * (1 << 20) }
+      workers.code["candidate"] = 50_000
+      workers.fail("head-11", "stretch", "b|c", error: Duel::Failed.new("head-11: it crashed\nat"))
+      _, out, json, markdown = stub(Duel::Footprint, :duels, ->(*, **) { 1 << 20 }) { runtimes("interpreter", "plain") }
+
+      assert_operator out, :end_with?, <<~OUT
+
+        Memory, once each has done the same work:
+          benchmark  interpreter  plain
+          a          9.0MB        40.5MB (48KB for code)
+          b|c        9.0MB        not measured
+      OUT
+      assert_includes out, "\nthe memory of b|c on plain wasn't measured: it crashed\nCompared 2 of 3 benchmarks\n"
+      assert_includes markdown, "| geometric mean (2 of 3) | 2.00x slower |\n\nMemory, once each has done the same work:\n\n" \
+        "| benchmark | interpreter | plain |\n| --- | --- | --- |\n| `a` | 9.0MB | 40.5MB (48KB for code) |\n| `b\\|c` | 9.0MB | not measured |\n\n- `interpreter`"
+      assert_includes markdown, "\n- the memory of b\\|c, on plain, wasn't measured: it crashed\n"
+      first = {"resident" => 9 << 20, "jit_code" => nil, "unit" => "B", "error" => nil}
+
+      assert_equal [{"name" => "a", "runtimes" => {"interpreter" => first, "plain" => {**first, "resident" => 40.5 * (1 << 20), "jit_code" => 50_000}}},
+        {"name" => "b|c", "runtimes" => {"interpreter" => first, "plain" => {**first, "resident" => nil, "error" => "head-11: it crashed\nat"}}}], json.fetch("memory")
+    end
+  end
+
+  # After the table of CPU time, where there's one, and a runtime that the
+  # benchmark isn't defined on has none.
+  def test_memory_of_three
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      workers.resident.default = 5 << 20
+      workers.jit = {"candidate" => "yjit"}
+      workers.fail("rt03-1", "setup", "a")
+      _, out, json = stub(Duel::Footprint, :duels, ->(*, **) { 0 }) { runtimes }
+
+      assert_match(/^  geometric mean .*\n\nMemory, once each has done the same work:\n  benchmark  interpreter  yjit   plain\n  a          5.0MB        5.0MB  not measured\n\z/, out)
+      assert_equal [%w[interpreter yjit]], json.fetch("memory").map { |each| each.fetch("runtimes").keys }
     end
   end
 
@@ -503,6 +548,7 @@ class RuntimesTest < DuelTest
       assert_equal ["runtimes", "nothing_to_compare", "duel: no benchmark to compare", nil, nil, []],
         json.values_at("kind", "status", "message", "root", "baseline", "runtimes")
       assert_equal [0, %w[kind root baseline runtimes]], [json.fetch("exit"), json.keys & %w[kind root baseline runtimes]]
+      assert_equal [[], [], [], {}], json.values_at("runtimes", "pairs", "memory", "not_compared")
       assert_empty json.fetch("pairs")
       assert_equal "### ⬜ Duel: nothing to compare\n", markdown.lines.first
       timed(workers, "a", 2)

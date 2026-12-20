@@ -16,7 +16,7 @@ module Duel
       none = [] #: Array[JSONReport::value]
       failed = {} #: Hash[String, String]
       Report.head(status, exit, settings, message:, kind: "runtimes").merge("root" => nil, "baseline" => nil, "runtimes" => none, "pairs" => none,
-        "not_compared" => failed)
+        "memory" => none, "not_compared" => failed)
     end
 
     # +run+ is a RuntimeRun that ran, and +exit+ its status.
@@ -26,14 +26,17 @@ module Duel
       @timed = run.timed_everywhere
     end
 
-    # A table, a column for each comparison, where there's more than one
-    # (one's own lines say it all).
+    # What the memory's table is of.
+    MEMORY = "Memory, once each has done the same work:"
+
+    # The tables: of CPU time, a column for each comparison, where there's
+    # more than one (one's own lines say it all), and of memory, where
+    # that was measured.
     def text
       head, rows, mean = table
-      rows = [head, *rows, mean]
-      widths = rows.transpose.map { |column| column.map(&:size).max }
-      "\nCPU time, next to #{@run.first.name}'s:\n" +
-        rows.map { |row| "  #{row.zip(widths).map { |cell, width| cell.ljust(width) }.join("  ").rstrip}\n" }.join
+      time = aligned("CPU time, next to #{@run.first.name}'s:", [head, *rows, mean]) if @run.runtimes.size > 2
+      memory = aligned(MEMORY, weights) if weighed.any?
+      [time, memory].join
     end
 
     def markdown
@@ -42,9 +45,8 @@ module Duel
       others = @run.with_first.map { |comparison| comparison.candidate.name }
       heading = failed.zero? ? "#{others.join(", ")} compared with #{@run.first.name}" : "#{Runner.count(failed, "benchmark")} failed"
       head, rows, mean = table
-      cells = [head, head.map { "---" }, *rows.map { |row| [Report.code(Report.cell(row.fetch(0)))] + row.drop(1) }, mean]
       ["### #{mark} Duel: #{Report.escape(heading)}", "CPU time, next to #{Report.code(@run.first.name)}'s:",
-        cells.map { |row| "| #{row.join(" | ")} |" }.join("\n"),
+        piped(head, rows, mean), *([MEMORY, piped(weights.first, weights.drop(1))] if weighed.any?),
         (@run.described.map { |name, ruby| "- #{Report.code(name)}: #{Report.code(ruby)}" } + notes.map { |note| "- #{Report.escape(note)}" }).join("\n")].join("\n\n") + "\n"
     end
 
@@ -57,11 +59,44 @@ module Duel
             "gems_left_out" => @run.gems_left_out.slice(@run.first.name, comparison.candidate.name), "cut_short" => @run.cut_short)
         end,
         "pairs" => @run.others.map { |comparison| {"baseline" => comparison.baseline.name, "name" => comparison.candidate.name, **compared(comparison)} },
+        "memory" => weighed.map { |result| {"name" => result.name, "runtimes" => result.footprints.to_h { |side, footprint| [@run.runtimes.fetch(side).name, weight(footprint)] }} },
         "not_compared" => @run.left_out
       )
     end
 
     private
+
+    # +rows+, of a table called +title+, in columns, as text.
+    def aligned(title, rows)
+      widths = rows.transpose.map { |column| column.map(&:size).max }
+      "\n#{title}\n" + rows.map { |row| "  #{row.zip(widths).map { |cell, width| cell.ljust(width) }.join("  ").rstrip}\n" }.join
+    end
+
+    # A table in Markdown, whose +rows+ each start with a benchmark's name,
+    # and whose +last+ ones don't.
+    def piped(head, rows, *last)
+      [head, head.map { "---" }, *rows.map { |row| [Report.code(Report.cell(row.fetch(0)))] + row.drop(1) }, *last].map { |row| "| #{row.join(" | ")} |" }.join("\n")
+    end
+
+    # The results of the benchmarks whose memory was measured.
+    def weighed = @run.results.select { |result| result.footprints.any? }
+
+    # The memory's table: its head, a column for each runtime, and a row for
+    # each benchmark.
+    def weights
+      [["benchmark", *@run.runtimes.each_value.map(&:name)],
+        *weighed.map { |result| [result.name, *@run.runtimes.each_key.map { |side| weight_cell(result.footprints[side]) }] }]
+    end
+
+    # What +footprint+ says: the memory, and how much of it is for the JIT's
+    # code.
+    def weight_cell(footprint)
+      resident = footprint&.resident or return "not measured"
+      code = footprint.code
+      "#{Runner.mb(resident)}#{" (#{code >> 10}KB for code)" if code}"
+    end
+
+    def weight(footprint) = {"resident" => footprint.resident, "jit_code" => footprint.code, "unit" => "B", "error" => footprint.error}
 
     # A runtime, by its side.
     def runtime(side)
@@ -83,6 +118,7 @@ module Duel
         @run.unloaded.flat_map { |runtime, files| files.map { |file, why| "#{file}, which can't load on #{runtime}: #{why}" } } +
         @run.undefined.flat_map { |runtime, missing| missing.map { |benchmark| "#{benchmark}, which isn't defined on #{runtime}" } } +
         @run.failed.map { |name, runtime, error, _| "#{name}#{", on #{runtime}" if runtime}: #{RuntimeComparison.why(error)}" } +
+        @run.unweighed.map { |name, runtime, error| "the memory of #{name}, on #{runtime}, wasn't measured: #{RuntimeComparison.why(error)}" } +
         [@run.cut_short_note].compact + @run.left_out.map { |name, why| "#{name} wasn't compared: #{why.partition("\n").first}" }
     end
 

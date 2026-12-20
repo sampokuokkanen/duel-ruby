@@ -1,0 +1,19 @@
+module Duel
+  # What a benchmark's process takes on a runtime.
+  # @api private
+  class Footprint < Struct[Integer | String | nil]
+    IDLE: String
+
+    attr_reader resident: Integer?
+    attr_reader code: Integer?
+    attr_reader error: String?
+
+    def self.new: (Integer? resident, ?Integer? code, ?String? error) -> instance
+
+    # The memory that Duel itself takes in a worker of +version+.
+    def self.duels: (Side version, String dir, timeout: Float) -> Integer
+
+    # The resident memory of +ruby+ with nothing to do.
+    def self.idle: (String ruby, String engine, Hash[String, String?] env) -> Integer
+  end
+end

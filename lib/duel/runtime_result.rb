@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "footprint"
 require_relative "result"
 
 module Duel
@@ -29,11 +30,15 @@ module Duel
     # workers, and their lane's number (see Result#processes).
     attr_accessor :medians, :lane
 
+    # {side => its process's Footprint}, where that can be told.
+    attr_reader :footprints
+
     def initialize(name, broken: nil)
       super(name)
       @broken = broken
       @pairs = {}
       @failures = {}
+      @footprints = {}
     end
 
     # Why it failed, anywhere: then its lane's workers may be gone (see

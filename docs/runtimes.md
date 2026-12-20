@@ -220,6 +220,45 @@ Keep these in mind:
 - **A process benchmark's** is the most that its own process took, with
   nothing taken off.
 
+### See what YJIT and ZJIT did
+
+A time says that ZJIT is slower than YJIT at a benchmark, and not why. So
+Duel also asks CRuby's JITs what they did for it:
+
+```
+What each JIT compiled, and how its code ran once warm:
+  benchmark       runtime  compiled     ran compiled  side exits an iteration  calls not specialized
+  parse integers  yjit     24 in 3.5ms  95.6%         none                     1.3%
+  parse integers  zjit     20 in 6.3ms                2.00 (compile_error)     2.2%
+```
+
+This benchmark parses four strings, two of which aren't numbers, and
+rescues the error. ZJIT doesn't compile that rescue on Ruby 4.0, so it's
+back in the interpreter twice in each iteration.
+
+- **Compiled** is how many methods and blocks the JIT compiled, the
+  benchmark's and what little of Duel's own runs them, and how long that
+  took.
+- **Ran compiled** is how much of the Ruby code ran in what it compiled,
+  by bytecode instructions, rather than in the interpreter. Only YJIT
+  says, on some versions of Ruby.
+- **Side exits** are how often compiled code met what it wasn't compiled
+  for, and went back to the interpreter, in each iteration, with what
+  most of them were for (ZJIT) or the instruction they were at (YJIT).
+  They're costly: start here where a JIT is slow.
+- **Calls not specialized** look their method up each time, as the JIT
+  didn't know which one it would be, or couldn't compile it.
+
+All but the first are of the benchmark once it's warm. An empty cell is
+what that JIT doesn't count. [The JSON report](json.md) has every counter
+that the JIT keeps, under the names that Ruby gives them, which change
+with Ruby's version.
+
+To count all this slows the code down, so Duel asks in a process of its
+own, after the benchmark is timed, which it starts with
+`--yjit-stats=quiet` or `--zjit-stats=quiet`. No time in the report is
+from it. Other runtimes' JITs aren't asked, nor is a process benchmark's.
+
 ### Compare how they warm up
 
 Every timing above is of code that's warm: Duel runs a benchmark until a

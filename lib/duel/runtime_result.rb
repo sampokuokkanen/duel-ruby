@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "footprint"
+require_relative "jit_stats"
 require_relative "result"
 require_relative "warm_up"
 
@@ -34,6 +35,9 @@ module Duel
     # {side => its process's Footprint}, where that can be told.
     attr_reader :footprints
 
+    # {side => what its JIT said (a JITStats)}, where it's one of CRuby's.
+    attr_reader :jit_stats
+
     # {side => a WarmUp of each of its new processes}, where --cold asks
     # for them, and {side => why they couldn't be measured}.
     attr_reader :warm_ups, :cold_errors
@@ -44,6 +48,7 @@ module Duel
       @pairs = {}
       @failures = {}
       @footprints = {}
+      @jit_stats = {}
       @warm_ups = {}
       @cold_errors = {}
     end

@@ -74,6 +74,10 @@ module Duel
     # @api private
     def with_options: (Hash[String, String?] env, String engine, ?inherited: Rubies::_Environment) -> Hash[String, String?]
 
+    # +env+ with +flags+ after those in its +variable+.
+    # @api private
+    def self.adding: (Hash[String, String?] env, String variable, Array[String] | String flags, inherited: Rubies::_Environment) -> Hash[String, String?]
+
     # Its Ruby's description, with the JIT it was given.
     # @api private
     def described: (String ruby) -> String

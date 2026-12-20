@@ -125,8 +125,8 @@ class RuntimesTest < DuelTest
         "Compared 1 of 2 benchmarks on plain with yjit\nyjit, next to interpreter: 2.00x faster (the geometric mean of its benchmarks: 0.500 [0.500, 0.500])\n" \
         "plain, next to interpreter: 2.00x slower (the geometric mean of its benchmarks: 2.000 [2.000, 2.000])\n" \
         "plain, next to yjit: 4.00x slower (the geometric mean of its benchmarks: 4.000 [4.000, 4.000])\n\nCPU time"
-      assert_equal 15, workers.made.size, "each measured once"
-      assert_equal <<~OUT, out[/^CPU time.*/m]
+      assert_equal 16, workers.made.size, "each measured once, and YJIT asked"
+      assert_equal <<~OUT, out[/^CPU time.*?\n(?=\n|\z)/m]
         CPU time, next to interpreter's:
           benchmark                yjit          plain         plain next to yjit
           a                        2.00x faster  2.00x slower  4.00x slower
@@ -361,6 +361,51 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # What the JITs say they did, of the runtimes with one.
+  def test_jit_stats
+    with_fake_workers do |workers|
+      timed(workers, "a", 0.5)
+      timed(workers, "b", 0.5)
+      workers.jit = {"candidate" => "yjit"}
+      after = {"compiled_iseq_count" => 8, "compile_time_ns" => 3_100_000, "vm_insns_count" => 25, "yjit_insns_count" => 975, "side_exit_count" => 2,
+               "exit_leave" => 2, "num_send" => 8, "num_send_dynamic" => 1}
+      workers.counters["candidate"] = [{"num_send" => 4}, after]
+      workers.fail("head-11", "jit", "b", error: Duel::Failed.new("head-11: it crashed"))
+      _, out, json, markdown = runtimes("interpreter", "yjit")
+
+      assert_operator out, :end_with?, <<~OUT
+
+        What each JIT compiled, and how its code ran once warm:
+          benchmark  runtime  compiled      ran compiled  side exits an iteration  calls not specialized
+          a          yjit     8 in 3.1ms    97.5%         2.00 (leave)             25.0%
+          b          yjit     not measured
+      OUT
+      assert_includes out, "\nthe compiling of b on yjit wasn't measured: it crashed\n"
+      assert_includes markdown, "\n\nWhat each JIT compiled, and how its code ran once warm:\n\n" \
+        "| benchmark | runtime | compiled | ran compiled | side exits an iteration | calls not specialized |\n| --- | --- | --- | --- | --- | --- |\n" \
+        "| `a` | yjit | 8 in 3.1ms | 97.5% | 2.00 (leave) | 25.0% |\n| `b` | yjit | not measured |  |  |  |\n\n- `"
+      a, b = json.fetch("jit_stats")
+
+      assert_equal({"name" => "a", "runtimes" => {"yjit" => {"compiled" => 8, "compile_seconds" => 0.0031, "ran_compiled" => 0.975, "side_exits" => 2.0,
+                                                             "exit_reason" => "leave", "calls_not_specialized" => 0.25, "iterations" => 1,
+                                                             "once_warm" => after.merge("num_send" => 4), "stats" => after, "error" => nil}}}, a)
+      assert_equal ["b", nil, {}, "head-11: it crashed"], [b.fetch("name"), *b.dig("runtimes", "yjit").values_at("compiled", "stats", "error")]
+    end
+  end
+
+  # A cell says nothing of what the JIT doesn't count.
+  def test_what_a_jit_says
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      cells = ->(after, iterations = 1) { report(ran(%i[first other])).send(:jit_cells, Duel::JITStats.new({}, after, iterations)) }
+
+      assert_equal ["2", "", "", ""], cells.call({"compiled_iseq_count" => 2})
+      assert_equal ["2", "", "none", "0.0%"], cells.call({"compiled_iseq_count" => 2, "compile_time_ns" => 0, "side_exit_count" => 4, "exit_a" => 4, "send_count" => 5,
+                                                          "dynamic_send_count" => 0}, 1000)
+      assert_equal ["2 in 2.0s", "", "0.01", ""], cells.call({"compiled_iseq_count" => 2, "compile_time_ns" => 2_000_000_000, "side_exit_count" => 5}, 1000)
+    end
+  end
+
   # How each warms up, where --cold asks.
   def test_cold
     with_fake_workers do |workers|
@@ -419,7 +464,7 @@ class RuntimesTest < DuelTest
       workers.fail("rt03-1", "setup", "a")
       _, out, json = stub(Duel::Footprint, :duels, ->(*, **) { 0 }) { runtimes }
 
-      assert_match(/^  geometric mean .*\n\nMemory, once each has done the same work:\n  benchmark  interpreter  yjit   plain\n  a          5.0MB        5.0MB  not measured\n\z/, out)
+      assert_match(/^  geometric mean .*\n\nMemory, once each has done the same work:\n  benchmark  interpreter  yjit   plain\n  a          5.0MB        5.0MB  not measured\n\nWhat each JIT compiled/, out)
       assert_equal [%w[interpreter yjit]], json.fetch("memory").map { |each| each.fetch("runtimes").keys }
     end
   end
@@ -597,7 +642,7 @@ class RuntimesTest < DuelTest
         json.values_at("kind", "status", "message", "root", "baseline", "runtimes")
       assert_equal [0, %w[kind root baseline runtimes]], [json.fetch("exit"), json.keys & %w[kind root baseline runtimes]]
       assert_equal [[], [], [], {}], json.values_at("runtimes", "pairs", "memory", "not_compared")
-      assert_empty json.fetch("warm_up")
+      assert_equal [[], []], json.values_at("warm_up", "jit_stats")
       assert_empty json.fetch("pairs")
       assert_equal "### ⬜ Duel: nothing to compare\n", markdown.lines.first
       timed(workers, "a", 2)

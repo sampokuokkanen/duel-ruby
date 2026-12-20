@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `duel runtimes` reports the resident memory that each benchmark takes on
   each runtime, without what Duel itself takes, and how much of it YJIT or
   ZJIT has for machine code.
+- `duel runtimes` shows what YJIT and ZJIT did for each benchmark: how much
+  they compiled, how much of it ran compiled, its side exits and why, and
+  the calls they couldn't specialize. The JSON report has every counter.
 - `duel runtimes --cold` measures how each benchmark warms up on each
   runtime, in new processes: how long until it's steady, how much slower it
   is until then, and how long until it's ahead of the first runtime.

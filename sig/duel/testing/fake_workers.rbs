@@ -60,6 +60,9 @@ module Duel
       # The memory each version's JIT has for its code.
       attr_reader code: Hash[String, Integer]
 
+      # What each version's JIT counts, before and after an iteration.
+      attr_reader counters: Hash[String, [Hash[String, untyped], Hash[String, untyped]]]
+
       # How long each lap takes as a new worker warms up, by version, window by window.
       attr_reader laps: Hash[String, Array[Array[Integer]]]
 

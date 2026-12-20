@@ -62,6 +62,7 @@ module Duel
       end
       if @taking_part.size > 1
         weigh(name, result)
+        ask_jits(name, result)
         warm_up(name, result) if @settings.cold
       end
       result.seconds = monotonic - started
@@ -85,11 +86,16 @@ module Duel
       return result.memory&.each { |side, peak| result.footprints[side] = Footprint.new(peak) } if process_of(name)
 
       n = result.n #: Integer
-      slowest = result.pairs.each_value.flat_map { |cpu| cpu.fetch_values("baseline", "candidate") }.max || STRETCH_NS #: Metric::value
-      runs = STRETCH_NS.fdiv(slowest).ceil
       @taking_part.each do |side, workers|
-        result.footprints[side] = footprint(side, name, n, runs) if workers.first.resident
+        result.footprints[side] = footprint(side, name, n, stretches(result)) if workers.first.resident
       end
+    end
+
+    # How many stretches of as many iterations as a sample's make some
+    # STRETCH_NS on the slowest runtime.
+    def stretches(result)
+      slowest = result.pairs.each_value.flat_map { |cpu| cpu.fetch_values("baseline", "candidate") }.max || STRETCH_NS #: Metric::value
+      STRETCH_NS.fdiv(slowest).ceil
     end
 
     # The Footprint of a new worker of +side+ that has run +n+ iterations
@@ -106,6 +112,34 @@ module Duel
       end
     rescue Failed, TimeUp => e
       Footprint.new(nil, nil, e.message)
+    end
+
+    # What each runtime's JIT says it did for the benchmark, where that's
+    # one of CRuby's (see JITStats). To count it slows the code, so it's
+    # asked in a process of its own, that nothing is timed in. (A process
+    # benchmark's is a Ruby of its own.)
+    def ask_jits(name, result)
+      return if process_of(name)
+
+      n = result.n #: Integer
+      @taking_part.each do |side, workers|
+        flags = JITStats::OPTIONS[workers.first.jit] or next
+        result.jit_stats[side] = ask_jit(side, name, n, stretches(result), flags)
+      end
+    end
+
+    # The JITStats of a new worker of +side+, started with +flags+. (As for
+    # a Footprint, failing fails nothing.)
+    def ask_jit(side, name, n, runs, flags)
+      on_time
+      fresh(side, gc: nil, flags:) do |worker|
+        worker.request("setup", name)
+        said = worker.request("jit", name, n:, runs:) { too_much(worker) }
+        JITStats.new(said.fetch("before"), said.fetch("after"), said.fetch("iterations"))
+      end
+    rescue Failed, TimeUp => e
+      none = {} #: Hash[String, untyped]
+      JITStats.new(none, none, 0, e.message)
     end
 
     # How many new processes of each runtime warm a benchmark up, each
@@ -327,7 +361,7 @@ module Duel
 
     # (Whatever keeps a worker from starting is its runtime's: a prepare
     # block may raise anything.)
-    def spawn(side, index, gc: @config.gc)
+    def spawn(side, index, gc: @config.gc, flags: nil)
       super
     rescue StandardError, ScriptError => e
       raise CantStart.new(side, e)

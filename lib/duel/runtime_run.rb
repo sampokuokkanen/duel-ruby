@@ -97,12 +97,13 @@ module Duel
       end
     end
 
-    # What couldn't be measured besides a benchmark's speed: "memory" or
-    # "warm-up", the benchmark's name, the runtime's, and why.
+    # What couldn't be measured besides a benchmark's speed: "memory",
+    # "compiling" or "warm-up", the benchmark's name, the runtime's, and why.
     def untold
       results.flat_map do |result|
         unweighed = result.footprints.transform_values(&:error).compact #: Hash[String, String]
-        errors = {"memory" => unweighed, "warm-up" => result.cold_errors}
+        unasked = result.jit_stats.transform_values(&:error).compact #: Hash[String, String]
+        errors = {"memory" => unweighed, "compiling" => unasked, "warm-up" => result.cold_errors}
         errors.flat_map { |what, each| each.map { |side, error| [what, result.name, runtimes.fetch(side).name, error] } }
       end
     end

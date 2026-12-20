@@ -12,6 +12,7 @@ module Duel
     def initialize: (RuntimeRun run, exit: Integer) -> void
 
     MEMORY: String
+    JITS: String
     COLD: String
 
     # +seconds+, to read.
@@ -40,6 +41,20 @@ module Duel
     def weight_cell: (Footprint? footprint) -> String
 
     def weight: (Footprint footprint) -> JSONReport::report
+
+    # The results of the benchmarks that a JIT was asked about.
+    def asked: () -> Array[RuntimeResult]
+
+    # The table of what the JITs say.
+    def jit_rows: () -> Array[Array[String]]
+
+    def jit_cells: (JITStats stats) -> Array[String]
+
+    def percent: (Float? share) -> String
+
+    def exits_cell: (JITStats stats) -> String
+
+    def jit_stats: (JITStats stats) -> JSONReport::report
 
     # The results of the benchmarks whose warm-ups were measured.
     def warmed: () -> Array[RuntimeResult]

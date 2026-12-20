@@ -244,11 +244,17 @@ module Duel
     # The bytes of memory that the JIT has for the machine code it makes
     # (+jit+ is the one that's on: see .jit), or nil: with none on, or on a
     # Ruby that doesn't say.
-    def self.code(jit)
-      case jit
-      when "yjit" then RubyVM::YJIT.runtime_stats&.[](:code_region_size)
-      when "zjit" then RubyVM::ZJIT.stats[:code_region_bytes]
+    def self.code(jit) = counters(jit).values_at("code_region_size", "code_region_bytes").compact.first
+
+    # The counters of +jit+, the one that's on (see .jit), by name: few,
+    # unless it was started to keep more (see JITStats::OPTIONS), and none
+    # with no JIT on.
+    def self.counters(jit)
+      counters = case jit
+      when "yjit" then RubyVM::YJIT.runtime_stats
+      when "zjit" then RubyVM::ZJIT.stats
       end
+      counters.to_h.transform_keys(&:to_s)
     end
 
     # Whether StackProf is installed, for profiles: on CRuby (+engine+)
@@ -273,6 +279,7 @@ module Duel
       when "memory" then memory(name, request.fetch("n"))
       when "laps" then laps(name, request.fetch("n"), request.fetch("seconds"))
       when "stretch" then stretch(name, request.fetch("n"), request.fetch("runs"))
+      when "jit" then ask_jit(name, request.fetch("n"), request.fetch("runs"))
       when "profile" then profile(name, request.fetch("n"), request.fetch("runs"))
       when "teardown" then teardown(name)
       else raise ArgumentError, "unknown request #{request}"
@@ -422,6 +429,17 @@ module Duel
         end
       end
       {"code" => Worker.code(Worker.jit)}
+    end
+
+    # What the JIT's counters say once it has run +n+ iterations +runs+
+    # times, and once it has run them again, with how many those were.
+    def ask_jit(name, n, runs)
+      cases = @harnesses.fetch(name).definition.inputs
+      before, after = Array.new(2) do
+        stretch(name, n, runs)
+        Worker.counters(Worker.jit)
+      end #: [Hash[String, untyped], Hash[String, untyped]]
+      {"before" => before, "after" => after, "iterations" => n * runs * (cases ? cases.size : 1)}
     end
 
     # A profile of +runs+ samples of +n+ iterations (see ProfileSample

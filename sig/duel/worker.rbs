@@ -19,8 +19,9 @@ module Duel
     type error = { "error" => String, "backtrace" => Array[String] }
 
     type stretched = { "code" => Integer? }
+    type counted = { "before" => Hash[String, untyped], "after" => Hash[String, untyped], "iterations" => Integer }
     type lapped = { "laps" => Array[Integer] }
-    type reply = ok | sampled | memory | lapped | stretched | Profile::profile | error
+    type reply = ok | sampled | memory | lapped | counted | stretched | Profile::profile | error
 
     BUILT_IN: Array[singleton(Metric)]
 
@@ -78,6 +79,9 @@ module Duel
     # The memory that the JIT has for its machine code, or nil.
     def self.code: (String? jit) -> Integer?
 
+    # The JIT's counters, by name.
+    def self.counters: (String? jit) -> Hash[String, untyped]
+
     # Loads files of benchmarks, and returns those it went on without.
     def self.load_files: (Array[String] files, String root, ?partial: bool) -> Hash[String, String]
 
@@ -122,6 +126,9 @@ module Duel
     def sampled: (Harness harness, Integer n, bool count, Integer runs) -> sampled
 
     def memory: (String name, Integer n) -> memory
+
+    # What the JIT's counters say, before and after some iterations.
+    def ask_jit: (String name, Integer n, Integer runs) -> counted
 
     # Laps of +n+ iterations for some +seconds+, and how long each took.
     def laps: (String name, Integer n, Float seconds) -> lapped

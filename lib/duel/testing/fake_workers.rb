@@ -54,6 +54,10 @@ module Duel
       # version (nil: it doesn't say).
       attr_reader :code
 
+      # What each version's JIT counts (see Worker#ask_jit), before and after
+      # an iteration, by version.
+      attr_reader :counters
+
       # How long each lap of a benchmark takes as a new worker warms it up
       # (see Worker#laps), in nanoseconds, by version, window by window:
       # each starts again at the first, and stays at the last.
@@ -83,6 +87,7 @@ module Duel
         @resident = {}
         @code = {}
         @laps = {}
+        @counters = {}
       end
 
       # A benchmark (as a worker's hello has it), whose measures are the
@@ -155,6 +160,10 @@ module Duel
           {"timed" => measured.fetch("timed"), "counted" => none, "heap" => 0, "peak" => measured.fetch("peak", 1 << 20)}
         when "memory" then {"peak" => next_peak(worker.side)}
         when "laps" then {"laps" => next_laps(worker)}
+        when "jit"
+          none = {} #: Hash[String, untyped]
+          before, after = @counters.fetch(worker.side) { [none, none] }
+          {"before" => before, "after" => after, "iterations" => 1}
         when "stretch" then {"code" => @code[worker.side]}
         when "profile" then @profiles.fetch(worker.side)
         else {"ok" => true}

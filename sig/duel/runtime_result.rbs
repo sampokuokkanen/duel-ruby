@@ -14,6 +14,7 @@ module Duel
     @pairs: Hash[[String, String], Result::timed]
     @failures: Hash[String, Failure]
     @footprints: Hash[String, Footprint]
+    @jit_stats: Hash[String, JITStats]
     @warm_ups: Hash[String, Array[WarmUp]]
     @cold_errors: Hash[String, String]
 
@@ -21,6 +22,7 @@ module Duel
     attr_reader failures: Hash[String, Failure]
     attr_reader broken: String?
     attr_reader footprints: Hash[String, Footprint]
+    attr_reader jit_stats: Hash[String, JITStats]
     attr_reader warm_ups: Hash[String, Array[WarmUp]]
     attr_reader cold_errors: Hash[String, String]
 

@@ -90,12 +90,13 @@ module Duel
     end
 
     # The Footprint of a new worker of +side+ that has run +n+ iterations
-    # of +name+ +runs+ times. (One that fails at it, or takes more memory
+    # of +name+ +runs+ times, on a Ruby that starts as it would without
+    # Duel (on JRuby, with the JVM's own collector). (One that fails at it, or takes more memory
     # than all of the lane's may, fails nothing: the benchmark has been
     # measured.)
     def footprint(side, name, n, runs)
       on_time
-      fresh(side) do |worker|
+      fresh(side, gc: nil) do |worker|
         worker.request("setup", name)
         code = worker.request("stretch", name, n:, runs:) { too_much(worker) }.fetch("code")
         Footprint.new([worker.resident.to_i - duels(side), 0].max, code)

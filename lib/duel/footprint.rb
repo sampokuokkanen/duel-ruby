@@ -28,7 +28,7 @@ module Duel
       empty = File.join(dir, "empty")
       FileUtils.mkdir_p(empty)
       worker = WorkerProcess.new("#{version.label}-0", empty, empty, dir, config_path: nil, env:, timeout:, ruby: version.ruby, engine: version.engine,
-        gc: :between_samples)
+        gc: nil)
       begin
         [worker.resident.to_i - idle(version.ruby, version.engine, env), 0].max
       ensure
@@ -39,7 +39,6 @@ module Duel
     # The resident memory of +ruby+ (whose engine is +engine+), with +env+
     # and nothing to do: 0 where it can't be told.
     def self.idle(ruby, engine, env)
-      env = Rubies.worker_environment(env, engine, gc: :between_samples)
       child, input, output = Spawn::STARTER.piped(env, [*Rubies.launch(ruby, engine, env), "-e", IDLE])
       begin
         pid = output.gets or raise Failed, "#{ruby} didn't start"

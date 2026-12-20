@@ -32,7 +32,7 @@ class FootprintTest < DuelTest
 
       assert_equal [RbConfig.ruby, "ruby", {"X" => "1"}], asked.first
       assert_equal ["head-0", empty, empty, tmpdir,
-        {config_path: nil, env: {"X" => "1"}, timeout: 7.0, ruby: RbConfig.ruby, engine: "ruby", gc: :between_samples}], workers.made.first
+        {config_path: nil, env: {"X" => "1"}, timeout: 7.0, ruby: RbConfig.ruby, engine: "ruby", gc: nil}], workers.made.first
       assert_empty Dir.children(empty)
       assert_equal [%w[head-0 stop]] * 2, workers.log
     end
@@ -96,7 +96,7 @@ class FootprintTest < DuelTest
     assert_equal [:stopped], log
   end
 
-  # JRuby's starts as its workers do.
+  # JRuby's starts as it would without Duel, with its options.
   def test_idle_on_jruby
     commands = []
     started = lambda do |env, command|
@@ -104,19 +104,13 @@ class FootprintTest < DuelTest
       [Struct.new(:ended) { def stop(_) = nil }.new, StringIO.new, StringIO.new("42\n")]
     end
     launch = ->(ruby, engine, env) { [ruby, engine, env.keys.join] }
-    collecting = []
-    environment = Duel::Rubies.method(:worker_environment)
     stub(Duel::Spawn::STARTER, :piped, started) do
       stub(Duel::Rubies, :launch, launch) do
-        stub(Duel::Rubies, :worker_environment, ->(*args, gc:) { (collecting << gc) && environment.call(*args, gc:) }) do
-          stub(Duel::Native::Memory, :reader, ->(_) { Reader.new(1) }) { Duel::Footprint.idle("jruby", "jruby", {"JRUBY_OPTS" => "-J-Xmx1g"}) }
-        end
+        stub(Duel::Native::Memory, :reader, ->(_) { Reader.new(1) }) { Duel::Footprint.idle("jruby", "jruby", {"JRUBY_OPTS" => "-J-Xmx1g"}) }
       end
     end
 
-    assert_equal [:between_samples], collecting
-
-    assert_equal [[{"JRUBY_OPTS" => ["-J-Xmx1g", *Duel::Rubies::JRUBY_WORKER].join(" ")}, ["jruby", "jruby", "JRUBY_OPTS", "-e", Duel::Footprint::IDLE]]], commands
+    assert_equal [[{"JRUBY_OPTS" => "-J-Xmx1g"}, ["jruby", "jruby", "JRUBY_OPTS", "-e", Duel::Footprint::IDLE]]], commands
   end
 
   # For real: a Ruby takes some megabytes.

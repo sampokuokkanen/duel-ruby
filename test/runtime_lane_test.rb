@@ -544,6 +544,7 @@ class RuntimeLaneTest < DuelTest
           assert_equal SIDES, asked.map(&:first)
           assert_equal [l.instance_variable_get(:@dir)], asked.map { |_, dir| dir }.uniq
           assert_includes workers.log, %w[rt03-7 stop]
+          assert_equal [nil], workers.made.last(6).map { |*, options| options.fetch(:gc) }.uniq, "its Ruby's as it is"
           assert_equal "setup", workers.log.find { |label, *| label == "head-7" }.fetch(1)
         end
       end

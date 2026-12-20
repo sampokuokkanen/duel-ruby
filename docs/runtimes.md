@@ -198,7 +198,8 @@ Memory, once each has done the same work:
 
 Once a benchmark is timed, Duel starts a new process on each runtime,
 which runs nothing but that benchmark, as many times on each, with the
-garbage collector working as usual. Then Duel reads the process's
+garbage collector working as usual. JRuby starts there with your options
+and its own defaults, without those that Duel's other workers add. Then Duel reads the process's
 resident memory. It's what your system has given the process, with the
 Ruby itself and your code in it. Duel takes off what Duel itself takes:
 the memory of one of its workers with nothing loaded, less that of the

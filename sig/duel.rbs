@@ -43,7 +43,7 @@ module Duel
   class Definition < Struct[untyped]
     # A process benchmark's process: its command, or Ruby code.
     # @api private
-    type process = { "command" => Array[String]?, "code" => String?, "runs" => Integer? }
+    type process = { "command" => Array[String]?, "code" => String?, "runs" => Integer?, ?"script" => String }
 
     # What the runner learns of it (see #to_h).
     # @api private
@@ -155,6 +155,10 @@ module Duel
   # The variable that tells a worker the kind of run it's of.
   # @api private
   MODE: String
+
+  # The variable that tells a worker the files it's to load.
+  # @api private
+  FILES: String
 
   # The variable that tells a worker its side.
   # @api private

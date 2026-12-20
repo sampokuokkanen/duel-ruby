@@ -254,8 +254,12 @@ module Duel
     private
 
     # Each of the benchmarks' globs' directory (see #watched), or for
-    # benchmarks at the root, its glob, as git matches one.
+    # benchmarks at the root, its glob, as git matches one. Or of the files
+    # that the run is given (Settings#files), each in the project.
     def benchmarks
+      given = @settings.files
+      return given.filter_map { |path| path.delete_prefix(File.join(@config.root, "")) if path.start_with?(File.join(@config.root, "")) } if given
+
       Config.list(@config.benchmarks).map do |glob|
         dir = glob.split("/").take_while { |part| !part.match?(/[*?\[{]/) }.join("/")
         dir.empty? ? ":(glob)#{glob}" : dir

@@ -441,13 +441,14 @@ class WorkerTest < DuelTest
 
   # It leaves out the benchmarks that such a file defined before it
   # raised, as they may lack its setup, but not what others did.
+  # (Through a DSL of the tests' own: one given to main would hide a worker
+  # that doesn't give it.)
   def test_what_a_file_it_cant_load_defined
-    TOPLEVEL_BINDING.receiver.extend(Duel::DSL)
     names = %w[first half last]
     files = names.zip(["", "\nraise 'oops'", ""]).map do |name, after|
       File.join(tmpdir, "duel", "#{name}.rb").tap do |path|
         FileUtils.mkdir_p(File.dirname(path))
-        File.write(path, "duel('#{name}') { 1 }#{after}")
+        File.write(path, "DuelTest::DSL.duel('#{name}') { 1 }#{after}")
       end
     end
     Duel::Worker.load_files(files, tmpdir, partial: true)
@@ -499,6 +500,20 @@ class WorkerTest < DuelTest
     File.write(files.first, "raise Interrupt")
 
     assert_raises(Interrupt) { Duel::Worker.load_files(files.first(1), tmpdir, partial: true) }
+  end
+
+  def test_main_loads_the_files_its_given
+    root = project(File.join(tmpdir, "version"))
+    given = File.join(tmpdir, "given.rb").tap { |path| File.write(path, "duel('given') { 1 }") }
+    server, control = Duel::Control.listen(File.join(short_tmpdir, "c.sock"), unix: Duel::Control::UNIX)
+    with_env("DUEL_FILES" => "file:#{given}\nscript:/s.rb") do
+      worker = Thread.new { Duel::Worker.main(root, root, control) }
+      server = ready(server, worker).accept
+
+      assert_equal ["/s.rb (whole process)", "given"], Duel::Message.read(ready(server, worker)).fetch("benchmarks").map { |b| b.fetch("name") }
+      server.close
+      worker.join(5)
+    end
   end
 
   def test_main_goes_on_without_a_file

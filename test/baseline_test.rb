@@ -379,6 +379,13 @@ class BaselineTest < DuelTest
   # directory, the configuration's file (or without one, each place one
   # could be), and with each version on its own Ruby, the version files
   # there are.
+  # Those that the run is given, not .duel.rb's, that are the project's.
+  def test_watches_the_files_its_given
+    files = [File.join(@repo, "perf", "a.rb"), "/else/b.rb", "#{@repo}-c.rb"]
+
+    assert_equal %w[lib ext perf/a.rb .duel.rb], baseline(files:, config_path: File.join(@repo, ".duel.rb")).watched
+  end
+
   def test_watched
     assert_equal %w[lib ext duel .duel.rb .config/duel.rb .config/duel/config.rb], baseline.watched
     assert_equal %w[lib ext duel .config/duel.rb], baseline(config_path: File.join(@repo, ".config", "duel.rb")).watched

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--file PATH` runs the benchmarks in a file instead of those that
+  `.duel.rb` names, for `duel`, `duel runtimes` and `duel rank`. A script
+  that defines none is measured whole, in processes of its own. See
+  [Compare on one file](docs/runtimes.md#compare-on-one-file).
 - Runtimes: `c.runtime` in `.duel.rb` names a Ruby, with the JIT,
   options and environment it runs with, such as YJIT and ZJIT on one
   CRuby, or the JVM's C1 and C2 on one JRuby. `duel --runtime NAME` (or

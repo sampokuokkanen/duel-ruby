@@ -5,6 +5,7 @@ require "rubygems" # (ZRuby starts without it)
 require "socket"
 require_relative "../duel"
 require_relative "context"
+require_relative "given_files"
 require_relative "message"
 require_relative "control"
 require_relative "profile"
@@ -44,8 +45,9 @@ module Duel
       self.copies = {File.join(File.realpath(copies), "") => File.join(root, "lib")} if copies
       config.load_into(root, copies: copies)
       TOPLEVEL_BINDING.receiver.extend(DSL)
-      # (A worker loads its kind of run's files alone: see Config#files.)
-      broken = load_files(config.files_of(Duel.mode), config.root)
+      # (A worker loads its kind of run's files alone: see Config#files. Or
+      # those that the run is given: see GivenFiles.)
+      broken = load_files(GivenFiles.load(config), config.root)
       Context.check
       stops = Stops.new
       config.in_workers.each { |block| block.call(stops) }

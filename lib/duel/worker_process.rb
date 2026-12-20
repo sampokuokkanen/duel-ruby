@@ -118,12 +118,13 @@ module Duel
     # version's tree, with its environment), and measured (see
     # ProcessSample#run).
     def run(process)
-      # (Code, without a command.)
+      # (Code, or a script, without a command.)
+      script = process["script"]
       code = process.fetch("code") #: String
       # (This worker's copies of its version's native extensions first,
       # where it has them: see Lane.copy_native.)
       libs = [@env[Config::NATIVE_COPIES], File.join(@root, "lib"), *@gems].compact
-      command = process.fetch("command") || [*(@launch ||= Rubies.launch(@ruby, @engine, @env)), *libs.flat_map { |lib| ["-I", lib] }, "-e", code]
+      command = process.fetch("command") || [*(@launch ||= Rubies.launch(@ruby, @engine, @env)), *libs.flat_map { |lib| ["-I", lib] }, *(script || ["-e", code])]
       runs = @runs ||= ProcessSample.new(@label, env: @env, chdir: @root, log: File.join(@dir, "#{@label}.log"), timeout: @timeout)
       runs.run(command)
     end

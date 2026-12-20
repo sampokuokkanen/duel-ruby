@@ -192,6 +192,35 @@ to a minute, until they're steady. JRuby's timings vary more between
 processes than CRuby's do, so small differences are more often too close
 to call there.
 
+### Compare on one file
+
+To see how a file does on each runtime, name it with `--file`. You need
+no `.duel.rb`, nor a project:
+
+```sh
+duel runtimes --file bench.rb ruby-4.0.1+none ruby-4.0.1+yjit ruby-4.0.1+zjit
+```
+
+In a project, it runs that file instead of those that `c.benchmarks`
+names. Give `--file` again for each other file.
+
+- **A file of benchmarks** defines them with `duel`, as any does:
+
+  ```ruby
+  duel("sum") { (1..10_000).sum { |i| i * 2 } }
+  ```
+
+- **Any other script is measured whole**, as
+  [a process benchmark](benchmarks.md#benchmark-a-whole-process): each
+  sample is a new process that runs it from start to end. That has the
+  time its Ruby takes to start in it, and what the JIT does before it's
+  warm, so a short script says little of a JIT. The report calls it
+  `bench.rb (whole process)`. What it prints isn't shown.
+
+Duel takes a file for a script where it calls none of `duel`,
+`duel_process` and a plugin's `duel_` methods itself, and `c.benchmarks`
+doesn't name it either.
+
 ### Compare memory
 
 A faster JIT may not be worth the memory that it takes, so a second

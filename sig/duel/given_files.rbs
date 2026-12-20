@@ -1,0 +1,30 @@
+module Duel
+  # The files that a run is of where it's given some (--file).
+  # @api private
+  module GivenFiles
+    DEFINES: Regexp
+    LINE: Regexp
+    FILE: String
+    SCRIPT: String
+
+    type environment = Hash[String, String] | RBS::Unnamed::ENVClass
+
+    # What tells a worker of a run of +mode+'s to load +files+, and no others.
+    def self.environment: (Array[String] files, Config config, Symbol mode) -> Hash[String, String]
+
+    def self.scripts: (environment environment) -> Array[String]
+
+    # The files that a worker loads.
+    def self.load: (Config config, ?environment environment) -> Array[String]
+
+    def self.name_of: (String path, String root) -> String
+
+    def self.short: (String path, String root) -> String
+
+    def self.defines?: (String path) -> bool
+
+    def self.defined_in?: (untyped node) -> bool
+
+    def self.named: (environment environment, String kind) -> Array[String]
+  end
+end

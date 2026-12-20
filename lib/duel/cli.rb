@@ -173,6 +173,14 @@ module Duel
       raise OptionParser::InvalidArgument, "#{source} (#{e})"
     end
 
+    # The file at +path+, by its whole path: where there's none, it's an
+    # option's invalid argument.
+    def self.file(path)
+      raise OptionParser::InvalidArgument, "#{path} (no such file)" unless File.file?(path)
+
+      File.expand_path(path)
+    end
+
     # Whether the workflow comments on a pull request, when it comments as
     # +mode+ says (Config#comment) and the run's +status+ is the JSON
     # report's: "post" a new comment, "change", posting one only if it
@@ -724,6 +732,9 @@ module Duel
         end
         o.on("--candidate DIR", "Candidate: a directory, already built (default: this tree)") { |v| settings.candidate_dir = v }
         o.on("--filter REGEXP", "Only benchmarks whose names match") { |v| settings.filter = CLI.regexp(v) }
+        o.on("--file PATH", "Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is", "measured whole. Give it again for each other file") do |v|
+          settings.files = settings.files.to_a | [CLI.file(v)]
+        end
         o.on("--jobs N", Integer, "Benchmarks measured at once (default: c.jobs, or one for every #{CPUS_PER_LANE} CPUs, as many as fit)") do |v|
           given(settings, :jobs, v)
         end

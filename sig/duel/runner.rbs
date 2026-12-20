@@ -68,7 +68,7 @@ module Duel
 
   # How a run is set up (see Duel::CLI for where each comes from).
   # @api private
-  class Settings < Struct[String | Runtime | Regexp | Integer | Float | bool | Config::ruby | nil]
+  class Settings < Struct[String | Runtime | Regexp | Integer | Float | bool | Config::ruby | Array[String] | nil]
     attr_accessor base: String?
     attr_accessor base_dir: String?
     attr_accessor candidate_dir: String?
@@ -118,17 +118,19 @@ module Duel
     attr_accessor memory_limit: Float?
     # Whether `duel runtimes` measures how they warm up too.
     attr_accessor cold: bool?
+    # The files the run is given (--file), by their paths.
+    attr_accessor files: Array[String]?
 
     def self.new: (?String? base, ?String? base_dir, ?String? candidate_dir, ?Regexp filter, ?Integer jobs,
                    ?Integer processes, ?Float limit, ?Float confidence, ?Float? warm, ?bool force, ?String? config_path,
                    ?Float timeout, ?Config::ruby ruby, ?String? pushed,
                    ?String? target, ?Float time_limit, ?String? accepted, ?String? repository, ?Array[:jobs | :processes] fit, ?Float confirm_gap,
-                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold) -> instance
+                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold, ?Array[String]? files) -> instance
                 | (?base: String?, ?base_dir: String?, ?candidate_dir: String?, ?filter: Regexp, ?jobs: Integer,
                    ?processes: Integer, ?limit: Float, ?confidence: Float, ?warm: Float?, ?force: bool,
                    ?config_path: String?, ?timeout: Float, ?ruby: Config::ruby, ?pushed: String?,
                    ?target: String?, ?time_limit: Float, ?accepted: String?, ?repository: String?, ?fit: Array[:jobs | :processes], ?confirm_gap: Float,
-                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?) -> instance
+                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?, ?files: Array[String]?) -> instance
 
     def self.defaults: () -> Settings
 
@@ -196,6 +198,7 @@ module Duel
     @out: _Output
     @across: Hash[String, Across::verdict]
     @prepared: Array[Resource]
+    @given_files: Hash[String, String]?
     @dir: String
     @sides: Hash[String, Side]
     # What the first lane learned of the benchmarks.
@@ -306,6 +309,9 @@ module Duel
 
     # Runs a side's prepare blocks.
     def prepare_side: (Side side) -> void
+
+    # What tells the workers which files to load, where the run is given some.
+    def given_files: () -> Hash[String, String]
 
     # Finds a side's Ruby, engine and environment.
     def find_ruby: (Side side) -> void

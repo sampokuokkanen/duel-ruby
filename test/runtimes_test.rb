@@ -47,6 +47,29 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # Each worker is told of the files, and it's said, once, which is a
+  # script.
+  def test_files_its_given
+    bench, script = %w[a.rb s.rb].map { |name| File.join(File.realpath(tmpdir), name) }
+    File.write(bench, "duel('a') { 1 }")
+    File.write(script, "1")
+    with_fake_workers do |workers|
+      timed(workers, "a", 4)
+      status, out, = runtimes("interpreter", "plain", "--file", bench, "--file", script, "--file", bench)
+
+      assert_equal 0, status
+      assert_equal "duel: #{script} defines no benchmark, so it's measured whole, in processes of its own, with the time its Ruby takes to start\n",
+        out.lines.first
+      assert_equal 1, out.scan("measured whole").size
+      told = workers.made.map { |_, _, _, _, options| options.fetch(:env)["DUEL_FILES"] }
+
+      assert_equal ["file:#{bench}\nscript:#{script}"], told.uniq
+      runtimes("interpreter", "plain")
+
+      refute workers.made.last.last.fetch(:env).key?("DUEL_FILES")
+    end
+  end
+
   def test_two_runtimes
     with_fake_workers do |workers|
       timed(workers, "a", 4)

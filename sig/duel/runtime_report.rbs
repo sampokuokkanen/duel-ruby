@@ -5,11 +5,15 @@ module Duel
     @run: RuntimeRun
     @exit: Integer
     @timed: Array[String]
+    @at: Time
+    @commit: String?
+    @history: RuntimeHistory?
+    @past: RuntimeHistory::table?
 
     # A run that didn't compare.
     def self.note: (String status, Integer exit, String message, Settings settings) -> JSONReport::report
 
-    def initialize: (RuntimeRun run, exit: Integer) -> void
+    def initialize: (RuntimeRun run, exit: Integer, at: Time, ?commit: String?, ?history: RuntimeHistory?) -> void
 
     MEMORY: String
     JITS: String
@@ -18,6 +22,9 @@ module Duel
     # +seconds+, to read.
     def self.time: (Float seconds) -> String
 
+    # What the table of earlier runs is called.
+    def trend: () -> String
+
     def text: () -> String
 
     def markdown: () -> String
@@ -25,6 +32,15 @@ module Duel
     def to_h: () -> JSONReport::report
 
     private
+
+    # The table of earlier runs, and what there's to say of them.
+    def past: () -> RuntimeHistory::table?
+
+    def since: () -> Array[String]
+
+    def since_table: () -> Array[String]?
+
+    def history: () -> String
 
     # A table as text.
     def aligned: (String title, Array[Array[String]] rows) -> String

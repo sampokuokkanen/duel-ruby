@@ -15,7 +15,7 @@ module Duel
     def self.note(status, exit, message, settings)
       none = [] #: Array[JSONReport::value]
       failed = {} #: Hash[String, String]
-      Report.head(status, exit, settings, message:, kind: "runtimes").merge("root" => nil, "baseline" => nil, "runtimes" => none, "pairs" => none,
+      Report.head(status, exit, settings, message:, kind: "runtimes").merge("root" => nil, "at" => nil, "commit" => nil, "baseline" => nil, "runtimes" => none, "pairs" => none,
         "memory" => none, "jit_stats" => none, "warm_up" => none, "not_compared" => failed)
     end
 
@@ -26,10 +26,15 @@ module Duel
       (seconds < 1) ? format("%.1fms", seconds * 1000) : format("%.1fs", seconds)
     end
 
-    # +run+ is a RuntimeRun that ran, and +exit+ its status.
-    def initialize(run, exit:)
+    # +run+ is a RuntimeRun that ran, +exit+ its status, +at+ when (a
+    # Time), +commit+ what the tree is on, if Git says, and +history+ the
+    # RuntimeHistory to compare it with, if any.
+    def initialize(run, exit:, at:, commit: nil, history: nil)
       @run = run
       @exit = exit
+      @at = at
+      @commit = commit
+      @history = history
       @timed = run.timed_everywhere
     end
 
@@ -42,16 +47,19 @@ module Duel
     # And the warm-up's.
     COLD = "Warm-up, in new processes:"
 
+    # And that of earlier runs.
+    def trend = "Over time, next to #{@run.first.name}'s CPU time:"
+
     # The tables: of CPU time, a column for each comparison, where there's
     # more than one (one's own lines say it all), and of memory, of what
-    # JITs did and of warming up, where those were measured.
+    # JITs did and of warming up, where those were measured, and of earlier runs.
     def text
       head, rows, mean = table
       time = aligned("CPU time, next to #{@run.first.name}'s:", [head, *rows, mean]) if @run.runtimes.size > 2
       memory = aligned(MEMORY, weights) if weighed.any?
       cold = aligned(COLD, warm_ups) if warmed.any?
       jits = aligned(JITS, jit_rows) if asked.any?
-      [time, memory, jits, cold].join
+      [time, memory, jits, cold, history].join
     end
 
     def markdown
@@ -63,13 +71,15 @@ module Duel
       ["### #{mark} Duel: #{Report.escape(heading)}", "CPU time, next to #{Report.code(@run.first.name)}'s:",
         piped(head, rows, mean), *([MEMORY, piped(weights.first, weights.drop(1))] if weighed.any?),
         *([JITS, piped(jit_rows.first, jit_rows.drop(1))] if asked.any?),
-        *([COLD, piped(warm_ups.first, warm_ups.drop(1))] if warmed.any?),
-        (@run.described.map { |name, ruby| "- #{Report.code(name)}: #{Report.code(ruby)}" } + notes.map { |note| "- #{Report.escape(note)}" }).join("\n")].join("\n\n") + "\n"
+        *([COLD, piped(warm_ups.first, warm_ups.drop(1))] if warmed.any?), *since_table,
+        (@run.described.map { |name, ruby| "- #{Report.code(name)}: #{Report.code(ruby)}" } + (notes + since).map { |note| "- #{Report.escape(note)}" }).join("\n")].join("\n\n") + "\n"
     end
 
     def to_h
       Report.head(@exit.zero? ? "passed" : "failed", @exit, @run.settings, kind: "runtimes").merge(
         "root" => @run.root,
+        "at" => @at.utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "commit" => @commit,
         "baseline" => runtime("baseline"),
         "runtimes" => @run.with_first.map do |comparison|
           runtime(comparison.side).merge("seconds" => @run.seconds, **compared(comparison), "not_defined" => comparison.undefined, "not_loaded" => comparison.unloaded,
@@ -84,6 +94,23 @@ module Duel
     end
 
     private
+
+    # The table of earlier runs (see RuntimeHistory#table), or nil.
+    def past = @past ||= @history&.table(to_h)
+
+    # What there's to say of them (see RuntimeHistory#notes).
+    def since = @history&.notes(to_h).to_a
+
+    # The table in Markdown, under what it's called, or nothing.
+    def since_table = past&.then { |head, rows, means| [trend, piped(head, rows, *means)] }
+
+    # All of that as text, or nil without a history.
+    def history
+      head, rows, means = past
+      said = since.join("\n")
+      table = aligned(trend, [head, *rows, *means]) if head
+      "#{table}#{"\n" unless table || said.empty?}#{said}"
+    end
 
     # +rows+, of a table called +title+, in columns, as text.
     def aligned(title, rows)

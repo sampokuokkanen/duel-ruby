@@ -176,7 +176,8 @@ CPU time, next to interpreter's:
   that loads the build for the Ruby that it's on.
 
 It takes `--cold` (see
-[Compare how they warm up](#compare-how-they-warm-up)), and `duel`'s
+[Compare how they warm up](#compare-how-they-warm-up)), `--history` (see
+[Track a runtime over time](#track-a-runtime-over-time)), and `duel`'s
 options, such as `--filter`, `--warm`, `--markdown`,
 and `--json` (see
 [The report of `duel runtimes`](json.md#the-report-of-duel-runtimes)).
@@ -308,6 +309,143 @@ Keep these in mind:
   [process benchmark](benchmarks.md), which always runs in a new process. (`--cold` has nothing to add to those.)
 - **Small numbers are rough.** The time is taken every millisecond or so,
   so a JIT that compiles a small method in less is steady at once.
+
+## Track a runtime over time
+
+A JIT that's still being written changes every day. To see where it's
+going, compare its newest build with one that stays the same, and keep
+the reports:
+
+```sh
+duel runtimes --history tmp/runtimes fixed newest
+```
+
+Each run adds its JSON report to that directory, and is compared with the
+earlier ones in it:
+
+```
+Over time, next to fixed's CPU time:
+  benchmark       runtime  2026-12-05    2026-12-12    now           since the last
+  parse           newest   1.02x faster  1.02x faster  1.31x faster  1.28x faster
+  render          newest   as fast       1.01x slower  1.02x slower  no clear change
+  geometric mean  newest   1.01x faster  as fast       1.13x faster  1.13x faster
+newest was ruby 4.1.0dev (2026-12-12 master 0a1b2c3d4e) +PRISM [x86_64-linux] on 2026-12-12
+```
+
+- **It compares ratios, not times.** Both builds run on the same machine
+  each time, so a slower one slows both. That's why one of them has to
+  stay the same: a run is only compared with those whose first runtime
+  has the same name, JIT and build as its own.
+- **Since the last** says how much faster or slower it is than the last
+  time, where the two intervals don't overlap. It's no verdict, and never
+  fails the run. Another machine can have another ratio too, if its CPU
+  is another kind, so run it again before you report a slowdown.
+- **The builds' descriptions are kept**, with Git's revision on CRuby, so
+  you know which of its commits to look at. So is the commit of your own
+  code, as a change to it can change a ratio too.
+- **Each file is a report** as [`--json`](json.md#the-report-of-duel-runtimes)
+  writes it, less the hundreds of counters of each JIT (`stats` and
+  `once_warm`).
+
+### Track it on a schedule
+
+This GitHub Actions workflow compares Ruby's newest build with a release
+every week, and keeps the reports on a branch of their own,
+`duel-runtimes`. The report is in each run's summary.
+
+```yaml
+# .github/workflows/runtimes.yml
+name: Runtimes
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+# One at a time, as each adds to the branch.
+concurrency:
+  group: runtimes
+
+permissions: {}
+
+jobs:
+  compare:
+    name: Compare
+    runs-on: ubuntu-latest
+    # (It runs the benchmarks, so it only reads.)
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # (There's no such branch the first time.)
+      - name: Get the earlier reports
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          ref: duel-runtimes
+          path: tmp/runtimes
+          persist-credentials: false
+      - uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        with:
+          ruby-version: head
+          bundler-cache: true
+      - run: echo "NEWEST_RUBY=$(ruby -e 'print RbConfig.ruby')" >> "$GITHUB_ENV"
+      # (Last, so that it's the one that runs Duel. Keep its version as it
+      # is: with another, the comparison starts over.)
+      - uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        with:
+          ruby-version: "4.0.1"
+          bundler-cache: true
+      - run: bundle exec duel runtimes --history tmp/runtimes fixed newest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: duel-runtimes
+          path: tmp/runtimes/*.json
+          if-no-files-found: ignore
+
+  keep:
+    name: Keep the report
+    needs: compare
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # (It writes, so it runs none of the code.)
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Switch to the branch, or start it
+        run: |
+          if git fetch --depth 1 origin duel-runtimes; then
+            git switch --create duel-runtimes FETCH_HEAD
+          else
+            git switch --orphan duel-runtimes
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: duel-runtimes
+      - name: Add the report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.json
+          git diff --cached --quiet || git commit --message "Compare runtimes"
+          git push origin duel-runtimes
+```
+
+Name the two in `.duel.rb`, only where there are two:
+
+```ruby
+if ENV["NEWEST_RUBY"]
+  c.runtime :fixed, jit: :zjit
+  c.runtime :newest, ruby: ENV["NEWEST_RUBY"], jit: :zjit
+end
+```
+
+For a Ruby that `setup-ruby` doesn't have, such as ZRuby, build it in the
+workflow, and set `NEWEST_RUBY` to its path.
 
 ## See what a runtime can't run
 

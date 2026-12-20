@@ -1,0 +1,44 @@
+module Duel
+  # The JSON reports that `duel runtimes --history DIR` keeps.
+  # @api private
+  class RuntimeHistory
+    # A report, or a part of one, read back or not.
+    type report = Hash[String, untyped]
+
+    # A head, the benchmarks' rows, and the geometric means'.
+    type table = [Array[String], Array[Array[String]], Array[Array[String]]]
+
+    SHOWN: Integer
+    SAME: Array[String]
+    COUNTERS: Array[String]
+    UNCLEAR: String
+
+    @dir: String
+    @kept: Array[report]
+
+    def initialize: (String dir) -> void
+
+    def keep: (report report) -> void
+
+    def table: (report report) -> table?
+
+    def notes: (report report) -> Array[String]
+
+    def self.dates: (Array[String] at) -> Array[String]
+
+    # What a report measured, by benchmark (or those of a mean) and runtime.
+    def self.measures: (report report) -> Hash[[String | Array[String], String], report]
+
+    def self.speed: (report measure) -> String
+
+    def self.change: (report? last, report now) -> String
+
+    private
+
+    def cells: (Array[report?] past, report now) -> Array[String]
+
+    def comparable: (report report) -> Array[report]
+
+    def read: (String path) -> report
+  end
+end

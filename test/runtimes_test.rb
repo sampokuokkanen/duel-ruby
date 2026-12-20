@@ -3,6 +3,7 @@
 require_relative "test_helper"
 require_relative "support/fake_workers"
 require "duel/command/runtimes"
+require "yaml"
 
 # `duel runtimes` (Duel::Command::Runtimes), run as `duel` runs it, with
 # its workers faked, and its run, comparisons and report.
@@ -361,6 +362,91 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # What --history keeps, and says of what it kept.
+  def test_history
+    with_fake_workers do |workers|
+      kept = File.join(tmpdir, "kept")
+      run = lambda do |ratio, at|
+        timed(workers, "a", ratio)
+        stub(Time, :now, -> { Time.new(2026, 12, at, 1, 2, 3, "+02:00") }) { runtimes("interpreter", "plain", "--history", kept) }
+      end
+      _, out, json, markdown = run.call(2, 5)
+
+      assert_equal ["2026-12-04T23:02:03Z", nil], json.values_at("at", "commit")
+      assert_operator out, :end_with?, "\n\nkept in #{kept}, which has no earlier run with the same interpreter to compare with\n"
+      assert_includes markdown, "\n- kept in #{kept}, which"
+      refute_includes markdown, "Over time"
+      path = File.join(kept, "2026-12-04T230203Z.json")
+
+      assert_equal json, JSON.parse(File.read(path))
+      File.write(path, File.read(path).gsub(/("name":"plain","jit":null,"ruby":)"[^"]+"/, '\1"ruby 1.0"'))
+      git = ->(*args) { Duel::Spawn.open3(:capture3, "git", "-C", @root, "-c", "user.name=x", "-c", "user.email=x@example.com", *args).first }
+      git.call("init", "-q")
+      git.call("-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x")
+      _, out, json, markdown = run.call(4, 12)
+
+      assert_equal git.call("rev-parse", "HEAD").chomp, json.fetch("commit")
+      assert_operator out, :end_with?, <<~OUT
+
+        Over time, next to interpreter's CPU time:
+          benchmark       runtime  2026-12-04    now           since the last
+          a               plain    2.00x slower  4.00x slower  2.00x slower
+          geometric mean  plain    2.00x slower  4.00x slower  2.00x slower
+        plain was ruby 1.0 on 2026-12-04
+      OUT
+      assert_includes markdown, "\n\nOver time, next to interpreter's CPU time:\n\n| benchmark | runtime | 2026-12-04 | now | since the last |\n" \
+        "| --- | --- | --- | --- | --- |\n| `a` | plain | 2.00x slower | 4.00x slower | 2.00x slower |\n" \
+        "| geometric mean | plain | 2.00x slower | 4.00x slower | 2.00x slower |\n\n- `"
+      assert_operator markdown, :end_with?, "\n- plain was ruby 1.0 on 2026-12-04\n"
+      assert_equal 2, Dir.children(kept).size
+    end
+  end
+
+  def test_history_of_three
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      workers.jit = {"candidate" => "yjit"}
+      kept = File.join(tmpdir, "kept")
+      _, _, json = runtimes("--history", kept)
+      path = Dir[File.join(kept, "*")].first
+      File.write(path, File.read(path).gsub(/("name":"(?:plain|yjit)","jit":[^,]+,"ruby":)"[^"]+"/, '\1"ruby 1.0"'))
+      _, out, _, markdown = runtimes("--history", kept)
+      on = json.fetch("at")[0, 10]
+
+      assert_operator out, :end_with?, "\nyjit was ruby 1.0 on #{on}\nplain was ruby 1.0 on #{on}\n"
+      assert_includes markdown, "| no clear change |\n| geometric mean | yjit | 2.00x slower | 2.00x slower | no clear change |\n" \
+        "| geometric mean | plain | 2.00x slower | 2.00x slower | no clear change |\n\n- "
+    end
+  end
+
+  # One that can't be used fails before anything's run, and nothing's kept
+  # of a run that compared nothing.
+  def test_history_of_nothing
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      File.write(file = File.join(tmpdir, "file"), "")
+
+      assert_equal 2, runtimes("interpreter", "plain", "--history", file).first
+      assert_empty workers.made
+      assert_equal 0, runtimes("interpreter", "plain", "--history", File.join(tmpdir, "none"), "--filter", "zzz").tap { |_, _, json| assert_equal [nil, nil], json.fetch_values("at", "commit") }.first
+      assert_empty Dir.children(File.join(tmpdir, "none"))
+    end
+  end
+
+  # The guide's workflow runs the benchmarks where it can only read, and
+  # writes where it runs none.
+  def test_the_guides_workflow
+    workflow = File.read(File.expand_path("../docs/runtimes.md", __dir__))[/^```yaml\n# \.github\/workflows\/runtimes\.yml\n(.*?)^```$/m, 1]
+    compare, keep = YAML.safe_load(workflow).fetch("jobs").fetch_values("compare", "keep")
+
+    assert_equal [{"contents" => "read"}, {"contents" => "write"}], [compare, keep].map { |job| job.fetch("permissions") }
+    assert_equal ["bundle exec duel runtimes --history tmp/runtimes fixed newest"], compare.fetch("steps").filter_map { |step| step["run"] }.grep(/duel/)
+    assert_empty keep.fetch("steps").filter_map { |step| step["run"] }.grep(/ruby|bundle/)
+    used = workflow.scan(/uses: (\S+)/).flatten.uniq
+
+    assert_empty used - Dir[File.expand_path("../.github/workflows/*.yml", __dir__)].flat_map { |path| File.read(path).scan(/uses: (\S+)/) }.flatten, "as Duel's own"
+  end
+
   # What the JITs say they did, of the runtimes with one.
   def test_jit_stats
     with_fake_workers do |workers|
@@ -692,6 +778,7 @@ class RuntimesTest < DuelTest
 
     assert_operator help, :start_with?, "Usage: duel runtimes [options] [RUNTIME...]\n"
     assert_match(/^ +--cold +Measure how/, help)
+    assert_match(/^ +--history DIR +Keep the/, help)
     assert_includes help, "--memory-limit"
   end
 
@@ -701,7 +788,7 @@ class RuntimesTest < DuelTest
     Duel::RuntimeRun.new(config, settings(processes:, **set), runtimes, out: (@out = StringIO.new)).tap(&:run)
   end
 
-  def report(run) = Duel::RuntimeReport.new(run, exit: 0)
+  def report(run) = Duel::RuntimeReport.new(run, exit: 0, at: Time.at(0))
 
   def test_its_tree
     config = Duel::Config.new(tmpdir)

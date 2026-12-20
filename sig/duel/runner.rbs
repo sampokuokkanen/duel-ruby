@@ -124,22 +124,26 @@ module Duel
     attr_accessor exclude: Regexp?
     # Whether the run only says what it would measure (--list).
     attr_accessor list: bool?
+    # The code of the benchmarks the run is given (-e).
+    attr_accessor code: Array[String]?
 
     def self.new: (?String? base, ?String? base_dir, ?String? candidate_dir, ?Regexp filter, ?Integer jobs,
                    ?Integer processes, ?Float limit, ?Float confidence, ?Float? warm, ?bool force, ?String? config_path,
                    ?Float timeout, ?Config::ruby ruby, ?String? pushed,
                    ?String? target, ?Float time_limit, ?String? accepted, ?String? repository, ?Array[:jobs | :processes] fit, ?Float confirm_gap,
-                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold, ?Array[String]? files, ?Regexp? exclude, ?bool? list) -> instance
+                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold, ?Array[String]? files, ?Regexp? exclude, ?bool? list, ?Array[String]? code) -> instance
                 | (?base: String?, ?base_dir: String?, ?candidate_dir: String?, ?filter: Regexp, ?jobs: Integer,
                    ?processes: Integer, ?limit: Float, ?confidence: Float, ?warm: Float?, ?force: bool,
                    ?config_path: String?, ?timeout: Float, ?ruby: Config::ruby, ?pushed: String?,
                    ?target: String?, ?time_limit: Float, ?accepted: String?, ?repository: String?, ?fit: Array[:jobs | :processes], ?confirm_gap: Float,
-                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?, ?files: Array[String]?, ?exclude: Regexp?, ?list: bool?) -> instance
+                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?, ?files: Array[String]?, ?exclude: Regexp?, ?list: bool?, ?code: Array[String]?) -> instance
 
     def self.defaults: () -> Settings
 
     # The most bytes the run's workers may take at once, or nil.
     def most_memory: () -> Integer?
+
+    def given?: () -> bool
 
     def pick: (Array[String] names) -> Array[String]
 

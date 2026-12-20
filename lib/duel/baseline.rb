@@ -257,8 +257,7 @@ module Duel
     # benchmarks at the root, its glob, as git matches one. Or of the files
     # that the run is given (Settings#files), each in the project.
     def benchmarks
-      given = @settings.files
-      return given.filter_map { |path| path.delete_prefix(File.join(@config.root, "")) if path.start_with?(File.join(@config.root, "")) } if given
+      return @settings.files.to_a.filter_map { |path| path.delete_prefix(File.join(@config.root, "")) if path.start_with?(File.join(@config.root, "")) } if @settings.given?
 
       Config.list(@config.benchmarks).map do |glob|
         dir = glob.split("/").take_while { |part| !part.match?(/[*?\[{]/) }.join("/")

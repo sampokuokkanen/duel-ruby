@@ -384,6 +384,7 @@ class BaselineTest < DuelTest
     files = [File.join(@repo, "perf", "a.rb"), "/else/b.rb", "#{@repo}-c.rb"]
 
     assert_equal %w[lib ext perf/a.rb .duel.rb], baseline(files:, config_path: File.join(@repo, ".duel.rb")).watched
+    assert_equal %w[lib ext .duel.rb], baseline(code: ["1"], config_path: File.join(@repo, ".duel.rb")).watched
   end
 
   def test_watched

@@ -83,7 +83,7 @@ module Duel
       files.each do |file|
         defined = Duel.benchmarks.keys
         begin
-          load file
+          GivenFiles.run(file)
         rescue Exception => e # rubocop:disable Lint/RescueException
           # (Any but a signal: JRuby's, out of stack, is a Java error.)
           raise if !partial || e.is_a?(SignalException)

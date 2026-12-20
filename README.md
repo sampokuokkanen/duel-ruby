@@ -213,13 +213,15 @@ duel --filter "^parse:"    # only benchmarks whose names match (a regular expres
 duel --exclude "huge"      # but not those whose names match
 duel --list                # only say which benchmarks it would measure
 duel --file perf/one.rb    # only what's in a file, whichever .duel.rb names
+duel -e 'MyGem.parse("a=1")'  # only a benchmark of this code
 duel --base ../old         # against a tree on disk, already built
 duel --candidate ../new    # a tree on disk, already built, against the baseline
 ```
 
 A `--file` that defines no benchmark, such as any Ruby script, is
 measured whole, in processes of its own. `duel runtimes` takes `--file`
-too, and so does a plugin's `duel rank`. For more information, see
+too, and so does a plugin's `duel rank`. With `-e`, the code is the body
+of a benchmark, which each version runs with its library loaded. For more information, see
 [Compare on one file](docs/runtimes.md#compare-on-one-file).
 
 `--list` prints the name of each benchmark that the same command without

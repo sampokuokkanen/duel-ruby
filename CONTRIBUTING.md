@@ -220,6 +220,7 @@ plugins/rails         duel-rails
 plugins/rank          duel-rank
 plugins/redis         duel-redis
 plugins/retained      duel-retained
+plugins/ruby-bench    duel-ruby-bench
 ```
 
 Each plugin is a gem of its own, released on its own, and its directory

@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+D = Steep::Diagnostic
+
+target :lib do
+  signature "sig"
+  check "lib"
+  library "duel"
+  library "fileutils"
+  library "json"
+  library "optparse"
+  library "yaml"
+  configure_code_diagnostics(D::Ruby.strict)
+end

@@ -72,3 +72,9 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+  - package-ecosystem: bundler
+    directory: /plugins/ruby-bench
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7

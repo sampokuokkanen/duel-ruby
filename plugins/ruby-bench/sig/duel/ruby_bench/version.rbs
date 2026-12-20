@@ -1,0 +1,5 @@
+module Duel
+  module RubyBench
+    VERSION: String
+  end
+end

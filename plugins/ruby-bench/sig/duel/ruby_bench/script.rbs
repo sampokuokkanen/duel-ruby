@@ -1,0 +1,38 @@
+module Duel
+  # Compares runtimes on ruby-bench.
+  module RubyBench
+    # One of ruby-bench's benchmarks.
+    # @api private
+    module Script
+      SEED: Integer
+      CUT: Symbol
+
+      self.@given: ^() -> untyped | nil
+      self.@check: bool
+
+      # The block that the script at +path+ gives run_benchmark.
+      def self.load: (String path, ?check: bool) -> (^() -> untyped)
+
+      # Where a script is run: in a new class, with an instance of it as self.
+      def self.binding_of_its_own: () -> Binding
+
+      def self.give: (^() -> untyped block) -> untyped
+
+      # What a script's self has that only Ruby's own main does otherwise.
+      module Main
+        private
+
+        def define_method: (Symbol name) { () [self: top] -> untyped } -> Symbol
+      end
+
+      # What the scripts call.
+      module Harness
+        private
+
+        def run_benchmark: (Integer _iterations, **untyped) { () -> untyped } -> untyped
+
+        def make_shareable: [T] (T object, ?copy: bool) -> T
+      end
+    end
+  end
+end

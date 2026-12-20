@@ -113,11 +113,13 @@ module Duel
   # Runtime they run on (--runtime), or nil. +cold+ is whether `duel
   # runtimes` measures how they warm up too (--cold). +files+ are the paths
   # of those that the run is given (--file: see GivenFiles), or nil.
+  # +exclude+ matches the names that the run leaves out, of those that
+  # +filter+ does (--exclude), or is nil.
   # +confirm_gap+ is Runner::CONFIRM_GAP, but in Duel's
   # own tests, which needn't wait.
   Settings = Struct.new(:base, :base_dir, :candidate_dir, :filter, :jobs, :processes, :limit, :confidence, :warm, :force,
     :config_path, :timeout, :ruby, :pushed, :target, :time_limit, :accepted, :repository, :fit, :confirm_gap,
-    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files) do
+    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files, :exclude) do
     # @type self: singleton(Settings)
     def self.defaults = new(filter: //, jobs: 1, processes: PROCESSES, limit: 1.02, confidence: 0.99, warm: nil, force: false,
       timeout: TIMEOUT, time_limit: TIME_LIMIT, fit: [], confirm_gap: Runner::CONFIRM_GAP, by_engine: [])
@@ -127,6 +129,20 @@ module Duel
     # The most bytes the run's workers may take at once (--memory-limit, in
     # gigabytes), or nil for what the machine can spare (see MemoryWatch).
     def most_memory = memory_limit&.*(Memory::GIGABYTE)&.floor
+
+    # Those of +names+ that the run is to measure: they match --filter, and
+    # not --exclude.
+    def pick(names)
+      matched = names.grep(filter)
+      exclude&.then { |pattern| matched.grep_v(pattern) } || matched
+    end
+
+    # What #pick asks of a name, for a message that says none is left: ""
+    # where it takes them all.
+    def picked
+      asked = [("matches --filter" unless filter.source.empty?), ("doesn't match --exclude" if exclude)].compact
+      asked.empty? ? "" : " that #{asked.join(" and ")}"
+    end
   end
 
   # One version as a run has it (see Runner#prepare), +name+d "baseline"
@@ -327,8 +343,8 @@ module Duel
     def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     # What #run does, with its versions prepared in its directory: it
-    # measures the benchmarks that --filter matches, after it says what
-    # it measures (#announce), confirms what looked worse (see #confirm),
+    # measures the benchmarks that --filter and --exclude leave (see
+    # Settings#pick), after it says what it measures (#announce), confirms what looked worse (see #confirm),
     # judges the rest (#conclude), and reports (#report).
     def compare_all
       @sides = prepare
@@ -346,7 +362,7 @@ module Duel
       with_lanes do |lanes|
         first = lanes.first #: Lane
         learn(first)
-        found = fit_names(measurable.grep(@settings.filter))
+        found = fit_names(@settings.pick(measurable))
         announce(found)
         [found, measure_all(lanes, found)]
       end

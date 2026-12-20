@@ -240,7 +240,7 @@ module Duel
     # pairs that are shown), a row for each benchmark (its verdict on
     # each), and their geometric means.
     def table
-      every = @run.benchmarks.keys.grep(@run.settings.filter)
+      every = @run.settings.pick(@run.benchmarks.keys)
       results = @run.results.to_h { |result| [result.name, result] }
       heads = @run.shown.map { |comparison| (comparison.base == "baseline") ? comparison.candidate.name : "#{comparison.candidate.name} next to #{comparison.baseline.name}" }
       rows = every.map { |name| [name, *@run.shown.map { |comparison| cell(comparison, results[name]) }] }

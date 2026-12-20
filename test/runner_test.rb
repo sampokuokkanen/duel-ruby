@@ -103,6 +103,28 @@ class RunnerTest < DuelTest
     end
   end
 
+  # Those to measure match --filter, and not --exclude, which wins.
+  def test_what_it_picks
+    names = %w[parse:a parse:huge emit:a]
+    settings = Duel::Settings.defaults
+
+    assert_equal [names, ""], [settings.pick(names), settings.picked]
+    settings.exclude = /huge/
+
+    assert_equal [%w[parse:a emit:a], " that doesn't match --exclude"], [settings.pick(names), settings.picked]
+    settings.filter = /parse/
+
+    assert_equal [%w[parse:a], " that matches --filter and doesn't match --exclude"], [settings.pick(names), settings.picked]
+    settings.exclude = nil
+
+    assert_equal [%w[parse:a parse:huge], " that matches --filter"], [settings.pick(names), settings.picked]
+    with_fake_workers do |workers|
+      names.each { |name| workers.benchmark(name) }
+
+      assert_equal %w[parse:a], run_duel(workers, filter: /parse/, exclude: /huge/).first.map(&:name)
+    end
+  end
+
   # Windows's rate of CPU cycles is measured (see CycleClock.prepare)
   # before any worker starts, to be theirs.
   def test_the_cycle_rate_first

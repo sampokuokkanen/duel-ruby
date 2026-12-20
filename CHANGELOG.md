@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--exclude REGEXP` (or `DUEL_EXCLUDE`) leaves out the benchmarks whose
+  names match, of those that `--filter` picks, for every command that
+  takes `--filter`. The JSON report's settings have it as `exclude`.
 - `--file PATH` runs the benchmarks in a file instead of those that
   `.duel.rb` names, for `duel`, `duel runtimes` and `duel rank`. A script
   that defines none is measured whole, in processes of its own. See

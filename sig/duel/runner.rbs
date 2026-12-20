@@ -120,22 +120,28 @@ module Duel
     attr_accessor cold: bool?
     # The files the run is given (--file), by their paths.
     attr_accessor files: Array[String]?
+    # What the names of the benchmarks to leave out match (--exclude).
+    attr_accessor exclude: Regexp?
 
     def self.new: (?String? base, ?String? base_dir, ?String? candidate_dir, ?Regexp filter, ?Integer jobs,
                    ?Integer processes, ?Float limit, ?Float confidence, ?Float? warm, ?bool force, ?String? config_path,
                    ?Float timeout, ?Config::ruby ruby, ?String? pushed,
                    ?String? target, ?Float time_limit, ?String? accepted, ?String? repository, ?Array[:jobs | :processes] fit, ?Float confirm_gap,
-                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold, ?Array[String]? files) -> instance
+                   ?String? target_commit, ?Array[Symbol] by_engine, ?Runtime? runtime, ?Float? memory_limit, ?bool? cold, ?Array[String]? files, ?Regexp? exclude) -> instance
                 | (?base: String?, ?base_dir: String?, ?candidate_dir: String?, ?filter: Regexp, ?jobs: Integer,
                    ?processes: Integer, ?limit: Float, ?confidence: Float, ?warm: Float?, ?force: bool,
                    ?config_path: String?, ?timeout: Float, ?ruby: Config::ruby, ?pushed: String?,
                    ?target: String?, ?time_limit: Float, ?accepted: String?, ?repository: String?, ?fit: Array[:jobs | :processes], ?confirm_gap: Float,
-                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?, ?files: Array[String]?) -> instance
+                   ?target_commit: String?, ?by_engine: Array[Symbol], ?runtime: Runtime?, ?memory_limit: Float?, ?cold: bool?, ?files: Array[String]?, ?exclude: Regexp?) -> instance
 
     def self.defaults: () -> Settings
 
     # The most bytes the run's workers may take at once, or nil.
     def most_memory: () -> Integer?
+
+    def pick: (Array[String] names) -> Array[String]
+
+    def picked: () -> String
   end
 
   # One version as a run has it: its tree, the Ruby its processes run on,

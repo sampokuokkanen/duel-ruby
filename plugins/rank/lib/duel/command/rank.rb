@@ -71,7 +71,7 @@ module Duel
       # left out (a rank whose skip: left one entry has no pair), and
       # passes.
       def nothing_to_rank(ranking, settings)
-        why = "no rank (duel_rank) has a pair to rank#{" that matches --filter" unless settings.filter.source.empty?}"
+        why = "no rank (duel_rank) has a pair to rank#{settings.picked}"
         out.puts "duel: #{why}"
         left_out = ranking.left_out
         items = Duel::Rank::Report.left_out(left_out)

@@ -229,8 +229,8 @@ Duel also asks CRuby's JITs what they did for it:
 ```
 What each JIT compiled, and how its code ran once warm:
   benchmark       runtime  compiled     ran compiled  side exits an iteration  calls not specialized
-  parse integers  yjit     24 in 3.5ms  95.6%         none                     1.3%
-  parse integers  zjit     20 in 6.3ms                2.00 (compile_error)     2.2%
+  parse integers  yjit     24 in 3.3ms  95.7%         none                     0.0%
+  parse integers  zjit     20 in 6.4ms                2.00 (compile_error)     0.0%
 ```
 
 This benchmark parses four strings, two of which aren't numbers, and

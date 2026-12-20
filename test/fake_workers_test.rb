@@ -78,6 +78,15 @@ class FakeWorkersTest < DuelTest
     assert_equal([{"code" => 9}, {"code" => nil}], %w[head-1 base-1].map { |label| w.make(label, ".", ".", ".").request("stretch", "a", n: 1, runs: 1) })
   end
 
+  def test_a_jits_counters
+    w = workers
+    w.benchmark("a")
+    w.counters["candidate"] = [{"a" => 1}, {"a" => 2}]
+    said = %w[head-1 base-1].map { |label| w.make(label, ".", ".", ".").request("jit", "a", n: 1, runs: 1) }
+
+    assert_equal [{"before" => {"a" => 1}, "after" => {"a" => 2}, "iterations" => 1}, {"before" => {}, "after" => {}, "iterations" => 1}], said
+  end
+
   # How it warms up, a window of laps at a time, each worker from the
   # start.
   def test_laps

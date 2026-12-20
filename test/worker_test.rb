@@ -1020,6 +1020,24 @@ class WorkerRequestsTest < DuelTest
     assert_equal 10, ran
   end
 
+  # Asked twice, with as many iterations before each, of each case.
+  def test_asking_the_jit
+    ran = 0
+    duel("asked", cases: {"one" => 1, "two" => 2}) { |_| ran += 1 }
+    duel("plain") { ran += 1 }
+    w = Duel::Worker.new
+    said = lambda do |name|
+      w.handle("op" => "setup", "name" => name, "trial" => false)
+      stub(Duel::Worker, :jit, -> { "zjit" }) { stub(Duel::Worker, :counters, ->(jit) { {jit => ran} }) { w.handle("op" => "jit", "name" => name, "n" => 2, "runs" => 3) } }
+    end
+
+    assert_equal({"before" => {"zjit" => 12}, "after" => {"zjit" => 24}, "iterations" => 12}, said.call("asked"))
+    assert_equal 24, ran
+    ran = 0
+
+    assert_equal({"before" => {"zjit" => 6}, "after" => {"zjit" => 12}, "iterations" => 6}, said.call("plain"))
+  end
+
   # Where the JIT says.
   def test_code
     skip "CRuby's alone" unless RUBY_ENGINE == "ruby"
@@ -1028,6 +1046,7 @@ class WorkerRequestsTest < DuelTest
 
     with_constants(RubyVM, YJIT: saying.call(:runtime_stats, {code_region_size: 5}), ZJIT: saying.call(:stats, {code_region_bytes: 6})) do
       assert_equal [5, 6, nil], ["yjit", "zjit", nil].map { |jit| Duel::Worker.code(jit) }
+      assert_equal [{"code_region_size" => 5}, {"code_region_bytes" => 6}, {}], ["yjit", "zjit", nil].map { |jit| Duel::Worker.counters(jit) }
     end
     with_constants(RubyVM, YJIT: saying.call(:runtime_stats, nil), ZJIT: saying.call(:stats, {})) do
       assert_equal [nil, nil], %w[yjit zjit].map { |jit| Duel::Worker.code(jit) }, "an older Ruby"

@@ -43,6 +43,14 @@ module Duel
     # A new worker's, once it has run a benchmark.
     def footprint: (String side, String name, Integer n, Integer runs) -> Footprint
 
+    # How many stretches make some STRETCH_NS on the slowest runtime.
+    def stretches: (RuntimeResult result) -> Integer
+
+    # What each runtime's JIT says it did for the benchmark.
+    def ask_jits: (String name, RuntimeResult result) -> void
+
+    def ask_jit: (String side, String name, Integer n, Integer runs, String flags) -> JITStats
+
     COLD: Integer
 
     # How a benchmark warms up on each runtime.

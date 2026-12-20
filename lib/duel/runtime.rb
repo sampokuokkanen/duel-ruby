@@ -192,7 +192,13 @@ module Duel
       flags = FLAGS.dig(engine, @jit).to_a + @options
       return env if flags.empty?
 
-      variable = OPTIONS.fetch(engine)
+      Runtime.adding(env, OPTIONS.fetch(engine), flags, inherited:)
+    end
+
+    # +env+ with +flags+ after those in its +variable+, or else in
+    # +inherited+'s.
+    # @api private
+    def self.adding(env, variable, flags, inherited:)
       env.merge(variable => [env.fetch(variable) { inherited[variable] }, flags].compact.join(" "))
     end
 

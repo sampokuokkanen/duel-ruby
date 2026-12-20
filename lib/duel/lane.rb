@@ -365,13 +365,15 @@ module Duel
     def firsts = @by_side.transform_values(&:first)
 
     # A worker of +side+, with its own resources, and its version's Ruby
-    # and environment, collecting garbage as +gc+ (Config#gc) says.
-    def spawn(side, index, gc: @config.gc)
+    # and environment, collecting garbage as +gc+ (Config#gc) says. With
+    # +flags+, its Ruby (CRuby) has those options too.
+    def spawn(side, index, gc: @config.gc, flags: nil)
       version = @sides.fetch(side)
       label = "#{version.label}-#{index + 1}"
       env = Resource.prepare(@config.prepares.fetch(:worker), File.join(@dir, label), label, version.root, env: version.env,
         ruby: version.ruby, timeout: @settings.timeout, cache: @config.cache) { |resource| keep(@resources, resource) }
       env = version.with_options(env)
+      env = Runtime.adding(env, "RUBYOPT", flags, inherited: ENV) if flags
       copies = Lane.copy_native(version.root, File.join(@dir, "#{label}.native")) if version.engine == "ruby"
       env = env.merge(Config::NATIVE_COPIES => copies) if copies
       worker = begin
@@ -1106,13 +1108,14 @@ module Duel
     # which a JRuby worker that never collects (c.gc = :off) would take
     # for every byte the benchmark allocated, as the collection it asks
     # for first (see Native::Memory.collect) would do nothing. (Unless
-    # +gc+ is nil: then its Ruby starts as it would without Duel.)
-    def fresh(side, gc: :between_samples)
+    # +gc+ is nil: then its Ruby starts as it would without Duel.) +flags+
+    # are more options for it (see #spawn).
+    def fresh(side, gc: :between_samples, flags: nil)
       # @type var workers: Integer
       # @type var resources: Integer
       workers = @workers.size
       resources = @resources.size
-      worker = spawn(side, @workers.size, gc:)
+      worker = spawn(side, @workers.size, gc:, flags:)
       yield worker
     ensure
       @workers.pop(@workers.size - workers).each(&:stop)

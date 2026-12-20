@@ -16,7 +16,7 @@ module Duel
       none = [] #: Array[JSONReport::value]
       failed = {} #: Hash[String, String]
       Report.head(status, exit, settings, message:, kind: "runtimes").merge("root" => nil, "baseline" => nil, "runtimes" => none, "pairs" => none,
-        "memory" => none, "warm_up" => none, "not_compared" => failed)
+        "memory" => none, "jit_stats" => none, "warm_up" => none, "not_compared" => failed)
     end
 
     # +seconds+, to read: in milliseconds where it's less than one.
@@ -36,18 +36,22 @@ module Duel
     # What the memory's table is of.
     MEMORY = "Memory, once each has done the same work:"
 
+    # And that of what the JITs say.
+    JITS = "What each JIT compiled, and how its code ran once warm:"
+
     # And the warm-up's.
     COLD = "Warm-up, in new processes:"
 
     # The tables: of CPU time, a column for each comparison, where there's
-    # more than one (one's own lines say it all), and of memory and of
-    # warming up, where those were measured.
+    # more than one (one's own lines say it all), and of memory, of what
+    # JITs did and of warming up, where those were measured.
     def text
       head, rows, mean = table
       time = aligned("CPU time, next to #{@run.first.name}'s:", [head, *rows, mean]) if @run.runtimes.size > 2
       memory = aligned(MEMORY, weights) if weighed.any?
       cold = aligned(COLD, warm_ups) if warmed.any?
-      [time, memory, cold].join
+      jits = aligned(JITS, jit_rows) if asked.any?
+      [time, memory, jits, cold].join
     end
 
     def markdown
@@ -58,6 +62,7 @@ module Duel
       head, rows, mean = table
       ["### #{mark} Duel: #{Report.escape(heading)}", "CPU time, next to #{Report.code(@run.first.name)}'s:",
         piped(head, rows, mean), *([MEMORY, piped(weights.first, weights.drop(1))] if weighed.any?),
+        *([JITS, piped(jit_rows.first, jit_rows.drop(1))] if asked.any?),
         *([COLD, piped(warm_ups.first, warm_ups.drop(1))] if warmed.any?),
         (@run.described.map { |name, ruby| "- #{Report.code(name)}: #{Report.code(ruby)}" } + notes.map { |note| "- #{Report.escape(note)}" }).join("\n")].join("\n\n") + "\n"
     end
@@ -72,6 +77,7 @@ module Duel
         end,
         "pairs" => @run.others.map { |comparison| {"baseline" => comparison.baseline.name, "name" => comparison.candidate.name, **compared(comparison)} },
         "memory" => weighed.map { |result| {"name" => result.name, "runtimes" => result.footprints.to_h { |side, footprint| [@run.runtimes.fetch(side).name, weight(footprint)] }} },
+        "jit_stats" => asked.map { |result| {"name" => result.name, "runtimes" => result.jit_stats.to_h { |side, stats| [@run.runtimes.fetch(side).name, jit_stats(stats)] }} },
         "warm_up" => warmed.map { |result| {"name" => result.name, "runtimes" => result.warm_ups.to_h { |side, _| [@run.runtimes.fetch(side).name, warm_up(result, side)] }} },
         "not_compared" => @run.left_out
       )
@@ -110,6 +116,41 @@ module Duel
     end
 
     def weight(footprint) = {"resident" => footprint.resident, "jit_code" => footprint.code, "unit" => "B", "error" => footprint.error}
+
+    # The results of the benchmarks that a JIT was asked about.
+    def asked = @run.results.select { |result| result.jit_stats.any? }
+
+    # The table of what the JITs say: its head, and a row for each benchmark
+    # on each runtime with one.
+    def jit_rows
+      rows = asked.flat_map { |result| result.jit_stats.map { |side, stats| [result.name, @run.runtimes.fetch(side).name, *jit_cells(stats)] } }
+      [["benchmark", "runtime", "compiled", "ran compiled", "side exits an iteration", "calls not specialized"], *rows]
+    end
+
+    # What +stats+, a JITStats, says. (A cell is empty where the JIT
+    # doesn't count that.)
+    def jit_cells(stats)
+      return ["not measured", "", "", ""] if stats.error
+
+      took = stats.compile_seconds&.then { |seconds| " in #{RuntimeReport.time(seconds)}" if seconds.positive? }
+      ["#{stats.compiled}#{took}", percent(stats.ran_compiled), exits_cell(stats), percent(stats.unspecialized)]
+    end
+
+    def percent(share) = share ? format("%.1f%%", share * 100) : ""
+
+    # How many, and what most were for: of one in a hundred iterations or
+    # fewer, none.
+    def exits_cell(stats)
+      exits = stats.side_exits or return ""
+      few = format("%.2f", exits)
+      (few == "0.00") ? "none" : [few, stats.exit_reason&.then { |reason| "(#{reason})" }].compact.join(" ")
+    end
+
+    def jit_stats(stats)
+      {"compiled" => stats.compiled, "compile_seconds" => stats.compile_seconds, "ran_compiled" => stats.ran_compiled, "side_exits" => stats.side_exits,
+       "exit_reason" => stats.exit_reason, "calls_not_specialized" => stats.unspecialized, "iterations" => stats.iterations, "once_warm" => stats.gained,
+       "stats" => stats.after, "error" => stats.error}
+    end
 
     # The results of the benchmarks whose warm-ups were measured.
     def warmed = @run.results.select { |result| result.warm_ups.any? }

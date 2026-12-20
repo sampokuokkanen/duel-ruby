@@ -720,6 +720,59 @@ class RuntimeLaneTest < DuelTest
     end
   end
 
+  # Each of CRuby's JITs is asked what it did, in a new worker that
+  # counts it, whatever else RUBYOPT has.
+  def test_asking_the_jits
+    with_fake_workers do |workers|
+      workers.per_iteration["candidate"] = 200_000
+      workers.benchmark("a")
+      workers.jit = {"baseline" => "yjit", "runtime 3" => "zjit"}
+      workers.counters["baseline"] = [{"x" => 1}, {"x" => 5}]
+      lane(processes: 1) do |l|
+        l.instance_variable_get(:@sides).fetch("runtime 3").env = {"RUBYOPT" => "-W0"}
+        result = l.compare("a")
+
+        assert_equal ["baseline", "runtime 3"], result.jit_stats.keys
+        assert_equal [{"x" => 1}, {"x" => 5}, 1, nil], result.jit_stats.fetch("baseline").to_a
+        runs = 2_000_000_000.fdiv(result.n * 200_000).ceil
+
+        assert_equal %w[base-4 rt03-4].map { |label| [label, "a", {n: result.n, runs:}] }, workers.requests("jit")
+        assert_equal %w[setup jit stop], workers.log.filter_map { |label, op| op if label == "rt03-4" }
+        assert_equal [[[ENV["RUBYOPT"], "--yjit-stats=quiet"].compact.join(" "), nil], ["-W0 --zjit-stats=quiet", nil]],
+          workers.made.last(2).map { |*, options| [options.fetch(:env).fetch("RUBYOPT"), options.fetch(:gc)] }
+      end
+    end
+  end
+
+  # Failing fails nothing, and there's nothing to ask of one left, or of a
+  # process benchmark.
+  def test_jits_that_cant_be_asked
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.benchmark("process", process: {"command" => "x", "runs" => nil}) { |*| {"timed" => {"cpu" => 100_000_000}} }
+      workers.jit = "yjit"
+      workers.fail("head-4", "jit", "a", error: Duel::Failed.new("head-4: oops"))
+      lane(processes: 1) do |l|
+        assert_empty l.compare("process").jit_stats
+        result = l.compare("a")
+
+        assert_equal [nil, "head-4: oops", nil], result.jit_stats.each_value.map(&:error)
+        assert_equal [{}, {}, 0, "head-4: oops"], result.jit_stats.fetch("candidate").to_a
+        assert_nil result.error
+        l.define_singleton_method(:too_much) { |worker| raise Duel::TooMuchMemory, "#{worker.label} is too big" }
+        made = l.method(:spawn)
+        l.define_singleton_method(:spawn) do |*args, **options|
+          made.call(*args, **options).tap { |worker| worker.define_singleton_method(:request) { |*a, **o, &look| super(*a, **o).tap { look&.call } } }
+        end
+
+        assert_equal ["base-4 is too big", "head-4: oops", "rt03-4 is too big"], l.compare("a").jit_stats.each_value.map(&:error)
+        l.define_singleton_method(:judge) { |*args| super(*args).tap { @deadline = 0 } }
+
+        assert_equal ["the run reached its time limit"], l.compare("a").jit_stats.each_value.map(&:error).uniq
+      end
+    end
+  end
+
   # With --cold, each runtime in turn warms the benchmark up in three new
   # workers, from its first iteration on, until it's steady.
   def test_warming_up

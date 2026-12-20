@@ -1,0 +1,37 @@
+module Duel
+  # What a runtime's JIT says it did for a benchmark.
+  # @api private
+  class JITStats < Struct[Hash[String, untyped] | Integer | String | nil]
+    OPTIONS: Hash[String, String]
+    CALLS: Hash[String, String]
+    REASON: Regexp
+
+    @gained: Hash[String, Integer]
+
+    attr_reader before: Hash[String, untyped]
+    attr_reader after: Hash[String, untyped]
+    attr_reader iterations: Integer
+    attr_reader error: String?
+
+    def self.new: (Hash[String, untyped] before, Hash[String, untyped] after, Integer iterations, ?String? error) -> instance
+
+    # How many methods and blocks it compiled, and the seconds that took.
+    def compiled: () -> Integer?
+
+    def compile_seconds: () -> Float?
+
+    # How much of the bytecode ran compiled.
+    def ran_compiled: () -> Float?
+
+    # How many side exits an iteration took, and what most were for.
+    def side_exits: () -> Float?
+
+    def exit_reason: () -> String?
+
+    # How many of its calls it couldn't specialize.
+    def unspecialized: () -> Float?
+
+    # What each counter gained once it was warm.
+    def gained: () -> Hash[String, Integer]
+  end
+end

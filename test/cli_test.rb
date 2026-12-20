@@ -81,9 +81,9 @@ class CLITest < DuelTest
       assert_equal ["", "duel: nothing to measure that matches --filter\n"], [@out.string, @err.string]
       assert_path_exists File.join(candidate, "built")
     end
-    File.write(File.join(root, ".duel.rb"), %(Duel.configure { |c| c.build = "echo no && exit 1" }))
+    File.write(File.join(root, ".duel.rb"), %(Duel.configure { |c| c.build = "cd . && exit 1" }))
 
-    assert_equal [2, "duel: building the candidate (echo no && exit 1) failed:\nno\n"], [Dir.chdir(root) { cli("--list").run }, @err.string]
+    assert_equal [2, "duel: building the candidate (cd . && exit 1) failed:\n"], [Dir.chdir(root) { cli("--list").run }, @err.string]
     assert_nil cli.parse.list
     assert_equal 2, cli("--list", "--json", "a", "--markdown", "b").run
     assert_equal "duel: invalid option: --markdown, --json (--list measures nothing to report)\n", @err.string

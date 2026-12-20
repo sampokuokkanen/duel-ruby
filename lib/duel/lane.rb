@@ -91,16 +91,18 @@ module Duel
       @config = config
       @settings = settings
       @sides = sides
-      workers = %w[baseline candidate].product(Array.new(processes) { |i| i }) #: Array[[String, Integer]]
+      # (The baseline's first, however the run gave them.)
+      names = (Side::LABELS.keys & sides.keys) | sides.keys
+      workers = names.product(Array.new(processes) { |i| i }) #: Array[[String, Integer]]
       started = in_parallel(workers) { |side, index| spawn(side, index) }
-      @bases = started.first(processes)
-      @candidates = started.drop(processes)
+      @by_side = names.zip(started.each_slice(processes)).to_h #: Hash[String, Array[WorkerProcess]]
+      @bases, @candidates = @by_side.values #: [Array[WorkerProcess], Array[WorkerProcess]]
       @profiler = @candidates.first.profiler
       # (One version may be on JRuby, and the other on a CRuby with a JIT on.)
       @warm = settings.warm || [EngineDefaults.for(*sides.each_value.map(&:engine)).warm, (CRUBY_JIT_WARM if started.any?(&:jit))].compact.max
       check_builds
       @compared = 0
-      @watch = MemoryWatch.new(every_worker, limit: settings.most_memory&.div(settings.jobs), jobs: settings.jobs)
+      @watch = MemoryWatch.new(started, limit: settings.most_memory&.div(settings.jobs), jobs: settings.jobs)
       opened = true
     ensure
       # (An ensure, not a rescue: a thread killed as the lane opens, see
@@ -173,12 +175,12 @@ module Duel
 
     def benchmarks = @candidates.first.benchmarks
 
+    # The names of those that each version's workers defined, by version.
+    def defines = firsts.transform_values { |worker| worker.benchmarks.keys }
+
     # The names of those that only one version's workers defined, by the
     # version that did.
-    def only_on
-      defined = firsts.transform_values { |worker| worker.benchmarks.keys }
-      {"baseline" => defined.fetch("baseline") - defined.fetch("candidate"), "candidate" => defined.fetch("candidate") - defined.fetch("baseline")}
-    end
+    def only_on = defines.to_h { |side, names| [side, names - defines.except(side).values.flatten] }
 
     # The files of benchmarks that each version's workers went on without,
     # with why (see Worker.load_files), by version.
@@ -371,7 +373,7 @@ module Duel
     def process_of(name) = benchmarks.fetch(name).fetch("process")
 
     # Each version's first worker, by version.
-    def firsts = {"baseline" => @bases.first, "candidate" => @candidates.first}
+    def firsts = @by_side.transform_values(&:first)
 
     # A worker of +side+, with its own resources, and its version's Ruby
     # and environment, collecting garbage as +gc+ (Config#gc) says.
@@ -384,7 +386,7 @@ module Duel
       copies = Lane.copy_native(version.root, File.join(@dir, "#{label}.native")) if version.engine == "ruby"
       env = env.merge(Config::NATIVE_COPIES => copies) if copies
       worker = begin
-        WorkerProcess.new(label, version.root, @sides.fetch("candidate").root, @dir,
+        WorkerProcess.new(label, version.root, @sides.fetch("candidate", version).root, @dir,
           config_path: @settings.config_path, env: env, timeout: @settings.timeout, ruby: version.ruby, engine: version.engine,
           gc: gc, gems: version.runtime&.gems(@config.root)&.first || [])
       rescue Failed => e
@@ -454,10 +456,9 @@ module Duel
             "something loaded it by its path, such as require_relative in a file of benchmarks. Load the library by its " \
             "name (require \"my_gem\") instead, so that each version loads its own"
         end
-        other = (side == "baseline") ? "candidate" : "baseline"
-        theirs = workers.fetch(other).then { |w| w.extensions.select { |_, path| inside?(path, other, w) } }
+        theirs = workers.flat_map { |other, w| w.extensions.select { |_, path| inside?(path, other, w) }.keys }
         worker.extensions.each do |feature, path|
-          next if inside?(path, side, worker) || !(inside?(path, other, worker) || theirs.key?(feature))
+          next if inside?(path, side, worker) || !(workers.any? { |other, _| inside?(path, other, worker) } || theirs.include?(feature))
 
           raise Failed, "the #{side} loaded #{path}, not a build of its own: #{feature} isn't built in " \
             "#{@sides.fetch(side).root}. Set c.build in .duel.rb to build each version (by default, it's " \
@@ -478,8 +479,12 @@ module Duel
     # mutant:disable -- CRuby's Array#<< is atomic anyway, and JRuby's isn't
     def keep(list, item) = @lock.synchronize { list << item }
 
+    # The workers that measure a benchmark, by their version, the
+    # baseline's first.
+    def taking_part = @by_side
+
     # Each version's workers, the baseline's first.
-    def every_worker = @bases + @candidates
+    def every_worker = taking_part.values.flatten
 
     # Sets the benchmark up in every worker, the first candidate first (a
     # benchmark that fails there is broken) and the first baseline next
@@ -579,7 +584,7 @@ module Duel
     # (the first runs read files the disk's cache hasn't yet), and each
     # version's least peak memory, where it can be told.
     def measure_process(name, result)
-      @peaks = {"baseline" => [], "candidate" => []}
+      @peaks = taking_part.transform_values { [] }
       result.n = 1
       floors = Array.new(PROCESS_WARMUP) { |i| pair(name, 1, i) }
       # (A process benchmark's.)
@@ -706,7 +711,7 @@ module Duel
       (0...@measuring.most_pairs(benchmark, by_process: false)).each do |i|
         break if pending.empty?
 
-        base, candidate = pair(name, n, i)
+        base, candidate = pair(name, n, i) #: [WorkerProcess::reply, WorkerProcess::reply]
         result.note(base, candidate)
         result.keep(base, candidate)
         raw.each { |metric, pairs| pairs << [base.fetch("timed").fetch(metric), candidate.fetch("timed").fetch(metric)] }
@@ -720,19 +725,37 @@ module Duel
         pending.reject! { |spec| decided?(verdict(ratios(raw.fetch(spec.fetch("name"))), spec), round) }
       end
       judged.each do |spec|
-        list = ratios(raw.fetch(spec.fetch("name")))
-        medians = raw.fetch(spec.fetch("name")).transpose.map { |values| Stats.median(values) }
-        result.timed[spec.fetch("name")] = {"median" => Stats.median(list), "limit" => limit(spec), "across" => spec.fetch("across"),
-                                            "unit" => spec.fetch("unit"), "plural" => spec.fetch("plural"),
-                                            "interval" => Stats.median_interval(list, @settings.confidence),
-                                            "pairs" => list.size, "verdict" => verdict(list, spec).to_s,
-                                            "baseline" => medians.fetch(0), "candidate" => medians.fetch(1)}
+        result.timed[spec.fetch("name")] = timed_over_pairs(raw.fetch(spec.fetch("name")), spec)
         each = longest.fetch(spec.fetch("name"))
         next if each.empty?
 
         longest_medians = each.transpose.map { |values| Stats.median(values) }
         result.timed.fetch(spec.fetch("name"))["longest"] = {"baseline" => longest_medians.fetch(0), "candidate" => longest_medians.fetch(1)}
       end
+    end
+
+    # What a timed metric (its +spec+) measured over +pairs+, and its
+    # verdict, as Result#timed has it.
+    def timed_over_pairs(pairs, spec)
+      list = ratios(pairs)
+      medians = pairs.transpose.map { |values| Stats.median(values) }
+      {"median" => Stats.median(list), "limit" => limit(spec), "across" => spec.fetch("across"),
+       "unit" => spec.fetch("unit"), "plural" => spec.fetch("plural"),
+       "interval" => Stats.median_interval(list, @settings.confidence),
+       "pairs" => list.size, "verdict" => verdict(list, spec).to_s,
+       "baseline" => medians.fetch(0), "candidate" => medians.fetch(1)}
+    end
+
+    # What a timed metric (its +spec+) measured over workers, of whose
+    # medians +each+ has every one, by version, from +pairs+ pairs in all,
+    # and its verdict, as Result#timed has it.
+    def timed_over_workers(each, spec, pairs)
+      bases, candidates = clamped(each)
+      {"median" => Stats.shift(bases, candidates), "limit" => limit(spec), "across" => spec.fetch("across"),
+       "unit" => spec.fetch("unit"), "plural" => spec.fetch("plural"),
+       "interval" => Stats.shift_interval(bases, candidates, @settings.confidence),
+       "pairs" => pairs, "processes" => bases.size, "verdict" => process_verdict(each, spec).to_s,
+       "baseline" => Stats.median(each.fetch("baseline")), "candidate" => Stats.median(each.fetch("candidate"))}
     end
 
     # Whether a benchmark's timings are judged by process (see
@@ -792,12 +815,7 @@ module Duel
       judged.each do |spec|
         metric = spec.fetch("name")
         each = medians(values.fetch(metric))
-        bases, candidates = clamped(each)
-        result.timed[metric] = {"median" => Stats.shift(bases, candidates), "limit" => limit(spec), "across" => spec.fetch("across"),
-                                "unit" => spec.fetch("unit"), "plural" => spec.fetch("plural"),
-                                "interval" => Stats.shift_interval(bases, candidates, @settings.confidence),
-                                "pairs" => pairs, "processes" => k, "verdict" => process_verdict(each, spec).to_s,
-                                "baseline" => Stats.median(each.fetch("baseline")), "candidate" => Stats.median(each.fetch("candidate"))}
+        result.timed[metric] = timed_over_workers(each, spec, pairs)
         result.processes[metric] = {"lane" => @id, "baseline" => each.fetch("baseline"), "candidate" => each.fetch("candidate")}
         sides = longest.fetch(metric)
         next if sides.fetch("baseline").flatten.empty?
@@ -950,7 +968,7 @@ module Duel
     # out, and weighs on both alike.
     def pair(name, n, index, runs: RUNS, count: false)
       k = @bases.size
-      sampled(name, n, @bases.fetch(index % k), @candidates.fetch((index + (index / k)) % k), base_first: index.even?, runs:, count:)
+      sampled(name, n, [@bases.fetch(index % k), @candidates.fetch((index + (index / k)) % k)], first: index, runs:, count:)
     end
 
     # Round +round+ of pairs taken by process (see #judge_processes and
@@ -962,18 +980,20 @@ module Duel
       k = @bases.size
       k.times do |i|
         j = (i + round) % k
-        base, candidate = sampled(name, n, @bases.fetch(i), @candidates.fetch(j), base_first: i.even? == round.even?, runs:, count:)
+        base, candidate = sampled(name, n, [@bases.fetch(i), @candidates.fetch(j)], first: i ^ round, runs:, count:)
         yield i, j, base, candidate
       end
     end
 
-    # A sample (of +n+ iterations) from +base+, a baseline worker, and
-    # from +candidate+, a candidate worker, the baseline's first if
-    # +base_first+ (see #pair). None past the deadline (see #initialize).
-    def sampled(name, n, base, candidate, base_first:, runs:, count:)
+    # A sample (of +n+ iterations) from each of +workers+, one of every
+    # version's (see #taking_part). They take turns at going first: the
+    # +first+th does, counted round and round (so of two, the baseline's
+    # where it's even: see #pair). None past the deadline (see
+    # #initialize).
+    def sampled(name, n, workers, first:, runs:, count:)
       on_time
 
-      order = base_first ? [base, candidate] : [candidate, base]
+      order = workers.rotate(first)
       process = process_of(name)
       replies = if process
         # (Each run of one version's next to one of the other's.)
@@ -983,13 +1003,12 @@ module Duel
           ran = samples #: Array[ProcessSample::sampled]
           [worker, ProcessSample.fastest(ran)]
         end
-        @peaks.fetch("baseline") << fastest.fetch(base).fetch("peak")
-        @peaks.fetch("candidate") << fastest.fetch(candidate).fetch("peak")
+        @peaks.each_value.zip(workers) { |peaks, worker| peaks << fastest.fetch(worker).fetch("peak") }
         fastest
       else
         order.to_h { |worker| [worker, sample(worker, name, n, runs: runs, count: count)] }
       end
-      [replies.fetch(base), replies.fetch(candidate)]
+      workers.map { |worker| replies.fetch(worker) }
     end
 
     # Each counted measure's fewest, on each version, over COUNTS pairs of

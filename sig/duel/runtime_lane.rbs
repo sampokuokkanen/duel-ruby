@@ -1,0 +1,65 @@
+module Duel
+  # Workers of two or more runtimes, all taking turns.
+  # @api private
+  class RuntimeLane < Lane
+    # CPU time alone.
+    class Judging < Duel::Judging
+      def metrics: (Definition::summary _benchmark, Array[Metric::spec] measured) -> Array[Metric::spec]
+
+      def new_on_baseline?: (Definition::summary _benchmark) -> bool
+
+      def counts?: () -> bool
+    end
+
+    JUDGING: Judging
+
+    # A runtime's workers couldn't start.
+    class CantStart < Failed
+      @side: String
+      @reason: Exception
+
+      attr_reader side: String
+      attr_reader reason: Exception
+
+      def initialize: (String side, Exception reason) -> void
+    end
+
+    SAMPLE: Array[Lane::asked]
+
+    @taking_part: Hash[String, Array[WorkerProcess]]
+
+    def compare: (String name) -> RuntimeResult
+
+    private
+
+    # Measures a benchmark on those that take part.
+    def take_turns: (String name, RuntimeResult result) -> void
+
+    # Leaves out the runtime that an error is of.
+    def leave_out: (String name, RuntimeResult result, Failed error) -> [Failed, Array[Lane::asked]]
+
+    # Leaves out the runtime whose workers took the most memory.
+    def leave_out_largest: (String name, RuntimeResult result, TooMuchMemory over) -> [Failed, Array[Lane::asked]]
+
+    # Kills the largest runtime's workers where all take too much memory.
+    def watched: (WorkerProcess worker) -> TooMuchMemory?
+
+    # The side whose workers take the most memory.
+    def largest: () -> [String, Array[WorkerProcess]]
+
+    # A sample from each runtime's worker in a turn of a round.
+    def turn: (String name, Integer n, Integer i, Integer round, first: Integer, runs: Integer, count: bool) -> Array[WorkerProcess::reply]
+
+    # The number of a runtime's worker in a turn of a round.
+    def met: (Integer i, Integer round, Integer place) -> Integer
+
+    # Every pair of those taking part, each with its place.
+    def pairs: () -> Array[[[String, Integer], [String, Integer]]]
+
+    def judge: (String name, Integer n, Array[Array[WorkerProcess::reply]] floors, RuntimeResult result) -> void
+
+    def judge_over_turns: (String name, Integer n, Metric::spec spec, Integer most, bool settle, RuntimeResult result) -> void
+
+    def judge_over_workers: (String name, Integer n, Metric::spec spec, Integer most, bool settle, RuntimeResult result) -> void
+  end
+end

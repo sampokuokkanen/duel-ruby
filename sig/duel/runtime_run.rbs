@@ -1,0 +1,84 @@
+module Duel
+  # Measures every benchmark on two or more runtimes, on the same code.
+  # @api private
+  class RuntimeRun < Runner
+    EVERY_PAIR: Integer
+
+    @runtimes: Hash[String, Runtime]
+    @left_out: Hash[String, String]
+    @defines: Hash[String, Array[String]]
+    @results: Array[RuntimeResult]
+
+    # Why each runtime that couldn't be compared couldn't, by its name.
+    attr_reader left_out: Hash[String, String]
+
+    attr_reader results: Array[RuntimeResult]
+
+    def initialize: (Config config, Settings settings, Array[Runtime] runtimes, out: _Output) -> void
+
+    # The runtimes compared, by the name of their side.
+    def runtimes: () -> Hash[String, Runtime]
+
+    def first: () -> Runtime
+
+    # Each runtime, by name, with its Ruby.
+    def described: () -> Hash[String, String]
+
+    # The tree whose code they run.
+    def root: () -> String
+
+    # The benchmarks that each runtime doesn't define, and another does.
+    def undefined: () -> Hash[String, Array[String]]
+
+    # The benchmarks that the runtime of a side defines.
+    def defines: (String side) -> Array[String]
+
+    # The files that couldn't be loaded, with why, by runtime.
+    def unloaded: () -> Hash[String, Hash[String, String]]
+
+    # The bundle's gems that each runtime goes without, by its name.
+    def gems_left_out: () -> Hash[String, Array[String]]
+
+    # A comparison of each pair of the runtimes.
+    def comparisons: () -> Array[RuntimeComparison]
+
+    # Those that are printed.
+    def shown: () -> Array[RuntimeComparison]
+
+    # Each other runtime next to the first.
+    def with_first: () -> Array[RuntimeComparison]
+
+    # Each pair without the first.
+    def others: () -> Array[RuntimeComparison]
+
+    # The benchmarks timed on every runtime.
+    def timed_everywhere: () -> Array[String]
+
+    # A benchmark's name, the runtime it failed on, the error, and whether
+    # that's the runtime's gap.
+    type failed = [String, String?, String, bool]
+
+    def failed: () -> Array[failed]
+
+    def passed?: (?Array[Result]? _results) -> bool
+
+    private
+
+    def failed_on: (String error) -> String?
+
+    def named: [T] () { (String side) -> T } -> Hash[String, T]
+
+    def leave_out: (String side, Exception error) -> void
+
+    def leaving_out: [T] () { () -> T } -> T
+
+    # What a geometric mean says of a comparison.
+    def overall: (RuntimeComparison comparison, GeometricMean mean) -> String
+
+    # (Untyped: its results are all RuntimeResults, which Runner's can't say.)
+    def line: (untyped result) -> String
+
+    # What a result says of a runtime, next to the first.
+    def verdict: (RuntimeComparison comparison, RuntimeResult result) -> String
+  end
+end

@@ -49,6 +49,7 @@ module Duel
     @sides: Hash[String, Side]
     # A process benchmark's peak memory samples, by version.
     @peaks: Hash[String, Array[Integer?]]
+    @by_side: Hash[String, Array[WorkerProcess]]
     @bases: Array[WorkerProcess]
     @candidates: Array[WorkerProcess]
     @profiler: bool
@@ -74,6 +75,9 @@ module Duel
     def self.open: [T] (Config config, Settings settings, Hash[String, Side] sides, ?processes: Integer, ?deadline: Float, ?judging: Judging, ?measuring: Measuring) { (Lane lane) -> T } -> T
 
     def benchmarks: () -> Hash[String, Definition::summary]
+
+    # The names of those that each version's workers defined, by version.
+    def defines: () -> Hash[String, Array[String]]
 
     # The names of those that only one version's workers defined, by
     # version.
@@ -164,6 +168,9 @@ module Duel
     # Each version's workers, the baseline's first.
     def every_worker: () -> Array[WorkerProcess]
 
+    # The workers that measure a benchmark, by their version.
+    def taking_part: () -> Hash[String, Array[WorkerProcess]]
+
     def set_up: (String name, Result result) -> void
 
     def metrics: () -> Array[Metric::spec]
@@ -184,7 +191,7 @@ module Duel
     def measure_process: (String name, Result result) -> void
 
     # The runs a process benchmark's sample takes, by its warm-up's.
-    def process_runs: (Array[[WorkerProcess::reply, WorkerProcess::reply]] floors) -> Integer
+    def process_runs: (Array[Array[WorkerProcess::reply]] floors) -> Integer
 
     def warm: (String name, Integer n) -> void
 
@@ -200,7 +207,13 @@ module Duel
     # STEADY seconds of a worker's samples' CPU time, and when they ended.
     def window: (WorkerProcess worker, String name, Integer n, Float warm_until) -> [Array[Metric::value], Float]
 
-    def judge: (String name, Integer n, Array[[WorkerProcess::reply, WorkerProcess::reply]] floors, Result result) -> void
+    def judge: (String name, Integer n, Array[Array[WorkerProcess::reply]] floors, Result result) -> void
+
+    # What a timed metric measured over pairs, and its verdict.
+    def timed_over_pairs: (Array[[Metric::value, Metric::value]] pairs, Metric::spec spec) -> Result::timed
+
+    # What a timed metric measured over workers, and its verdict.
+    def timed_over_workers: (Hash[String, Array[Metric::value]] each, Metric::spec spec, Integer pairs) -> Result::timed
 
     # Whether a benchmark's timings are judged by process.
     def by_process?: (String name) -> bool
@@ -226,16 +239,16 @@ module Duel
     def process_verdict: (Hash[String, Array[Metric::value]] each, Metric::spec spec) -> Stats::verdict
 
     # Whether both versions' CPU time is below its floor.
-    def below_cpu_floor?: (Array[[Worker::sampled, Worker::sampled]] floors) -> bool
+    def below_cpu_floor?: (Array[Array[Worker::sampled]] floors) -> bool
 
     # Fails a sample of cases whose quickest case can't be timed where its geometric mean can.
-    def timeable!: (Array[[Worker::sampled, Worker::sampled]] floors, Integer n) -> void
+    def timeable!: (Array[Array[Worker::sampled]] floors, Integer n) -> void
 
     # CPU time's spec.
     def cpu_spec: () -> Metric::spec
 
     # Whether either version's samples are above a spec's floors (a sample of cases by its quickest case, unless +least+ is false).
-    def above_floors?: (Array[[WorkerProcess::reply, WorkerProcess::reply]] floors, Metric::spec spec, ?least: bool) -> bool
+    def above_floors?: (Array[Array[WorkerProcess::reply]] floors, Metric::spec spec, ?least: bool) -> bool
 
     # Each pair's ratio: the candidate's value over the baseline's (at least 1).
     def ratios: (Array[[Metric::value, Metric::value]] pairs) -> Array[Float]
@@ -266,16 +279,16 @@ module Duel
 
     # The warm-up's pairs, the floors a benchmark's measures are judged
     # above.
-    def warm_up_pairs: (String name, Integer n) -> Array[[WorkerProcess::reply, WorkerProcess::reply]]
+    def warm_up_pairs: (String name, Integer n) -> Array[Array[WorkerProcess::reply]]
 
     # The +index+th pair: [baseline's reply, candidate's].
-    def pair: (String name, Integer n, Integer index, ?runs: Integer, ?count: bool) -> [WorkerProcess::reply, WorkerProcess::reply]
+    def pair: (String name, Integer n, Integer index, ?runs: Integer, ?count: bool) -> Array[WorkerProcess::reply]
 
     # Round +round+ of pairs by process: yields each pair's workers' indexes and replies.
     def in_round: (String name, Integer n, Integer round, ?runs: Integer, ?count: bool) { (Integer, Integer, WorkerProcess::reply, WorkerProcess::reply) -> void } -> void
 
-    # A sample from a baseline worker and from a candidate worker: [baseline's reply, candidate's].
-    def sampled: (String name, Integer n, WorkerProcess base, WorkerProcess candidate, base_first: bool, runs: Integer, count: bool) -> [WorkerProcess::reply, WorkerProcess::reply]
+    # A sample from each of the workers, one of every version's: their replies, in order.
+    def sampled: (String name, Integer n, Array[WorkerProcess] workers, first: Integer, runs: Integer, count: bool) -> Array[WorkerProcess::reply]
 
     def count: (String name, Integer n, Result result) -> void
 

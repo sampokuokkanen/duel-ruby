@@ -1,0 +1,28 @@
+module Duel
+  # What a run on two or more runtimes found of one benchmark.
+  # @api private
+  class RuntimeResult < Result
+    # Why it failed on a runtime.
+    class Failure < Struct[String | bool]
+      attr_accessor message: String
+      attr_accessor unable: bool
+
+      def self.new: (String message, bool unable) -> instance
+    end
+
+    @broken: String?
+    @pairs: Hash[[String, String], Result::timed]
+    @failures: Hash[String, Failure]
+
+    attr_reader pairs: Hash[[String, String], Result::timed]
+    attr_reader failures: Hash[String, Failure]
+    attr_reader broken: String?
+    attr_accessor medians: Hash[String, Array[Metric::value]]?
+    attr_accessor lane: Integer
+
+    def initialize: (String name, ?broken: String?) -> void
+
+    # What it found of one runtime next to another.
+    def pair: (String base, String side) -> Result
+  end
+end

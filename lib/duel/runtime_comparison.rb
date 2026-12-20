@@ -1,36 +1,14 @@
 # frozen_string_literal: true
 
 require_relative "geometric_mean"
-require_relative "runner"
-require_relative "judging"
+require_relative "runtime_result"
 
 module Duel
-  # Measures every benchmark on two runtimes (see Runtime), on the same
-  # code: one, the baseline, and another, the candidate. Two Rubies differ
-  # in what they count (objects, instructions), and in how fast they are,
-  # so it compares CPU time alone, and says how many times slower or
-  # faster the candidate is. Nothing it measures is a regression: it fails
-  # only where a benchmark does. `duel runtimes` makes one for each runtime
-  # it compares with the first.
+  # Two of the runtimes of a run (see RuntimeRun): how many times slower or
+  # faster one, the candidate, is than another, the baseline, at each
+  # benchmark that both define.
   # @api private
-  class RuntimeComparison < Runner
-    # CPU time alone.
-    class Judging < Duel::Judging
-      def metrics(_benchmark, measured) = measured.select { |spec| spec.fetch("name") == "cpu" }
-
-      # (None is new: they run the same code.)
-      def new_on_baseline?(_benchmark) = false
-
-      def tries_each? = true
-
-      # (Nor are they reported, and peak memory takes fresh workers, which
-      # could fail a benchmark that runs.)
-      def counts? = false
-    end
-
-    # A comparison's judging.
-    JUDGING = Judging.new.freeze
-
+  class RuntimeComparison
     # What a benchmark that failed says of the candidate, by the version
     # that can't run it (see Result#unable), or nil for an error.
     UNABLE = {"candidate" => "can't run", "baseline" => "not compared", nil => "error"}.freeze
@@ -60,149 +38,66 @@ module Duel
       end
     end
 
-    # The first line of +result+'s error, without the name of the worker
-    # that a benchmark that only one runtime can't run failed in.
-    def self.why(result)
-      error = result.error #: String
-      error.partition("\n").first.sub(/\A\w+-\d+:? /, "")
-    end
+    # The first line of +error+, without the name of the worker that a
+    # benchmark failed in.
+    def self.why(error) = error.partition("\n").first.sub(/\A\w+-\d+:? /, "")
 
     # What +mean+, a GeometricMean, says of the candidate: how many times
     # slower or faster it is, or "too close to call" where its interval
     # has 1 in it.
     def self.overall(mean) = mean.too_close? ? "too close to call" : speed(mean.ratio)
 
-    # The runtimes it compares.
-    attr_reader :baseline, :candidate
+    # The sides of the run that it compares (see Side.name_of).
+    attr_reader :base, :side
 
-    # +since+ is when the run that it's one of several comparisons of
-    # started (by the monotonic clock): they share its time limit.
-    def initialize(config, settings, baseline, candidate, out:, since: monotonic)
-      super(config, settings, settings.candidate_dir || config.root, out:)
-      @baseline = baseline
-      @candidate = candidate
-      @since = since
+    def initialize(run, base, side)
+      @run = run
+      @base = base
+      @side = side
     end
 
-    # Each runtime, by name, with its Ruby (see Runtime#described). Set by
-    # #run.
-    def described = {baseline.name => baseline.described(rubies.fetch("baseline")), candidate.name => candidate.described(rubies.fetch("candidate"))}
+    # The runtimes it compares.
+    def baseline = @run.runtimes.fetch(base)
 
-    # The benchmarks, of those --filter matches, that one of the runtimes doesn't define, by
-    # the name of the runtime that doesn't. Set by #run.
-    def undefined = {baseline.name => only_on.fetch("candidate"), candidate.name => only_on.fetch("baseline")}.transform_values { |names| names.grep(settings.filter) }
+    def candidate = @run.runtimes.fetch(side)
 
-    # The tree whose code they run.
-    def root = File.expand_path(@base_root)
+    # What +result+, a RuntimeResult, found of the two, as a Result.
+    def of(result) = result.pair(base, side)
+
+    # The Result of each benchmark that both define.
+    def results
+      both = @run.defines(base) & @run.defines(side)
+      @run.results.select { |result| both.include?(result.name) }.map { |result| of(result) }
+    end
+
+    # The names of the benchmarks timed on both.
+    def timed = results.select { |result| result.timed.key?("cpu") }.map(&:name)
+
+    # The benchmarks, of those --filter matches, that one of the runtimes
+    # doesn't define and the other does, by the name of the runtime that
+    # doesn't.
+    def undefined
+      {baseline.name => @run.defines(side) - @run.defines(base), candidate.name => @run.defines(base) - @run.defines(side)}
+    end
 
     # The files of benchmarks that couldn't be loaded, with why, by the
     # runtime they couldn't be on.
-    def unloaded = {baseline.name => broken.fetch("baseline"), candidate.name => broken.fetch("candidate")}
+    def unloaded = @run.unloaded.slice(baseline.name, candidate.name)
 
-    # The bundle's gems that each runtime goes without (see Runtime#gems),
-    # by its name.
-    def gems_left_out = [baseline, candidate].to_h { |runtime| [runtime.name, runtime.gems(config.root).last] }
-
-    # How the error of a benchmark that failed in one of the baseline's
-    # workers starts (see Runner#errored).
-    ON_BASELINE = /\A[\w:]+: #{Side::LABELS.fetch("baseline")}-\d/
-
-    # The runtime that +result+'s error is of: the one that can't run it
-    # (see Result#unable), or else the one that it failed on, or the
-    # candidate, where it's neither's.
-    def runtime(result) = (result.unable == "baseline" || result.error&.match?(ON_BASELINE)) ? baseline : candidate
+    # The runtime that can't run +result+'s benchmark, where the other may
+    # (see Result#unable), or nil.
+    def unable(result) = {"baseline" => baseline, "candidate" => candidate}[result.unable]
 
     # How many benchmarks were timed on both, of how many that either
     # defines.
-    def coverage(results) = [results.count { |result| result.timed.key?("cpu") }, results.size + undefined.values.sum(&:size)]
+    def coverage = [timed.size, results.size + undefined.values.sum(&:size)]
 
     # Whether at least one benchmark was timed on both, and none failed but for
-    # those that one of the two can't run.
-    def passed?(results) = coverage(results).first.positive? && results.all? { |result| result.error.nil? || result.unable }
+    # those that a runtime can't run.
+    def passed? = coverage.first.positive? && results.all? { |result| result.error.nil? || result.unable }
 
-    # Finds both runtimes' Rubies, or raises an Error: before a run of
-    # several comparisons measures anything, rather than as this one
-    # starts.
-    def check = find_rubies
-
-    private
-
-    # (Their names, JITs and options make their environments differ: see
-    # Runtime.padding.)
-    def prepare
-      super.tap do |prepared|
-        both = prepared.values
-        Runtime.padding(both.map(&:with_options)).each_with_index do |added, i|
-          side = both.fetch(i)
-          side.env = side.env.merge(added)
-        end
-      end
-    end
-
-    def deadline = @since + settings.time_limit
-
-    def sides = {"baseline" => baseline, "candidate" => candidate}.to_h { |name, runtime| [name, Side.new(name, root, nil, {PARTIAL => "1"}, nil, runtime)] }
-
-    def judging = JUDGING
-
-    # Those that both define.
-    # (A file that loads on neither is broken, whatever it runs on.)
-    def measurable
-      both = broken.fetch("candidate").slice(*broken.fetch("baseline").keys)
-      unless both.empty?
-        raise Error, "can't load on #{baseline.name} or #{candidate.name}: #{both.map { |file, why| "#{file} (#{why})" }.join(", ")}"
-      end
-
-      super - only_on.fetch("candidate")
-    end
-
-    def compare_all
-      raise Error, "duel runtimes compares CPU time, which c.measure(\"cpu\", skip: true) leaves out" if config.skip?("cpu")
-
-      super
-    end
-
-    def announce(names)
-      out.puts "Comparing #{Runner.count(names.size, "benchmark")}, #{settings.jobs} at a time, on #{candidate.name} with #{baseline.name}, in #{root} " \
-        "(a #{(settings.confidence * 100).round(1)}% interval, #{interval_over})"
-      described.each { |name, ruby| out.puts "  #{name}: #{ruby}" }
-      [baseline, candidate].each { |runtime| announce_gems(runtime) }
-      unloaded.each { |runtime, files| files.each { |file, why| out.puts "  can't load on #{runtime}: #{file} (#{why})" } }
-      undefined.each { |runtime, missing| missing.each { |name| out.puts "  not compared: #{name}, which isn't defined on #{runtime}" } }
-    end
-
-    # Nothing: no ratio is a regression, to be measured again.
-    def confirm(_suspects)
-    end
-
-    # Nothing: what `duel` does besides (across the board, profiles,
-    # improvements) is about two versions of the code.
-    def conclude(_results, _names)
-    end
-
-    def line(result)
-      timed = result.timed["cpu"]
-      return format("  %-*s can't run on %s", width, result.name, runtime(result).name) if result.unable
-      return super if result.error
-      return format("  %-*s not timed", width, result.name) unless timed
-
-      low, high = timed.fetch("interval")
-      format("  %-*s %5.1fs n=%-6d cpu %.3f [%.3f, %.3f] %s", width, result.name, result.seconds, result.n, timed.fetch("median"), low, high,
-        RuntimeComparison.verdict(result))
-    end
-
-    def report(results, _seconds)
-      out.puts
-      unable, errors = results.select(&:error).partition(&:unable)
-      errors.each { |result| out.puts "ERROR #{result.name}: #{result.error}" }
-      unable.each { |result| out.puts "#{result.name} can't run on #{runtime(result).name}: #{RuntimeComparison.why(result)}" }
-      ran, of = coverage(results)
-      out.puts "Compared #{ran} of #{Runner.count(of, "benchmark")}" if ran < of
-      cut_short_note&.then { |note| out.puts "TIME LIMIT: #{note}" }
-      mean = GeometricMean.of(results, confidence: settings.confidence) or return
-      bounds = mean.interval&.then { |low, high| format(" [%.3f, %.3f]", low, high) }
-      out.puts "#{candidate.name}, next to #{baseline.name}: #{RuntimeComparison.overall(mean)} (the geometric mean of its benchmarks: " \
-        "#{format("%.3f", mean.ratio)}#{bounds})"
-    end
+    # The GeometricMean of the benchmarks +names+d, or nil where none of
+    # them was timed on both.
+    def mean(names) = GeometricMean.of(results.select { |result| names.include?(result.name) }, confidence: @run.settings.confidence)
   end
 end

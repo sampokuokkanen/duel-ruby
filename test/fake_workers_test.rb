@@ -35,6 +35,26 @@ class FakeWorkersTest < DuelTest
     assert_equal [%w[both old], %w[both new]], %w[base-1 head-1].map { |label| w.make(label, ".", ".", ".").benchmarks.keys }
   end
 
+  # A third runtime's worker has what the candidate's does, until a test
+  # says otherwise.
+  def test_a_third_runtimes_worker
+    w = workers
+    w.benchmark("a")
+    w.per_iteration["candidate"] = 5
+    w.rubies["candidate"] = "another"
+    w.foreign["baseline"] << "x.rb"
+    third, tenth = %w[rt03-1 rt10-2].map { |label| w.make(label, ".", ".", ".") }
+
+    assert_equal ["runtime 3", "runtime 10"], [third, tenth].map(&:side)
+    assert_equal ["another", 5, []], [third.description, third.sample("a", 1).dig("timed", "cpu"), third.foreign]
+    assert_equal %w[x.rb], w.make("base-1", ".", ".", ".").foreign
+    w.rubies["runtime 3"] = "its own"
+    w.per_iteration["runtime 3"] = 7
+
+    assert_equal ["its own", "another"], [third, tenth].map(&:description)
+    assert_equal [7, 5], [third, tenth].map { |worker| worker.sample("a", 1).dig("timed", "cpu") }
+  end
+
   # The memory each worker takes, where a test says.
   def test_resident_memory
     w = workers

@@ -33,6 +33,21 @@ class MemoryWatchTest < DuelTest
     assert_equal 0, watch(available: -> {}).limit
   end
 
+  # Those killed for what they took are left out from then on.
+  def test_goes_on_without_those_killed
+    watch = watch(limit: 2 * GB)
+    base, head = @workers
+
+    assert_equal [GB, 2 * GB, 3 * GB, 0], [[base], [head], [base, head], []].map { |workers| watch.taken(workers) }
+    assert_raises(Duel::TooMuchMemory) { watch.check(base) }
+    watch.forget([head])
+
+    assert_nil watch.over
+    assert_nil watch.check(base)
+    assert_nil watch.check(head), "no longer one of them"
+    assert_equal GB, watch.taken([base])
+  end
+
   # What's available is read once, when it's first needed.
   def test_reads_whats_available_once
     readings = [20 * GB, 0]

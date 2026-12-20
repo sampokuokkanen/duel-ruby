@@ -5,11 +5,12 @@ require_relative "support/fake_workers"
 require "duel/command/runtimes"
 
 # `duel runtimes` (Duel::Command::Runtimes), run as `duel` runs it, with
-# its workers faked, and its comparisons and report.
+# its workers faked, and its run, comparisons and report.
 class RuntimesTest < DuelTest
   cover "Duel::Command::Runtimes*"
   cover "Duel::RuntimeComparison*"
   cover "Duel::RuntimeReport*"
+  cover "Duel::RuntimeRun*"
 
   def cli(*argv, env: {}) = Duel::CLI.new(argv, env: env, out: (@out = StringIO.new), err: (@err = StringIO.new))
 
@@ -37,11 +38,11 @@ class RuntimesTest < DuelTest
     stub(Duel::Rubies, :engine!, ->(*) { "ruby" }) { super }
   end
 
-  # A benchmark whose CPU time on the candidate is +ratio+ of the
-  # baseline's.
+  # A benchmark whose CPU time on every other runtime is +ratio+ of the
+  # first's.
   def timed(workers, name, ratio, **options)
     workers.benchmark(name, **options) do |side, n, _|
-      {"timed" => {"cpu" => (n * 100_000 * ((side == "candidate") ? ratio : 1)).to_i}, "counted" => {"allocations" => n}, "heap" => 0}
+      {"timed" => {"cpu" => (n * 100_000 * ((side == "baseline") ? 1 : ratio)).to_i}, "counted" => {"allocations" => n}, "heap" => 0}
     end
   end
 
@@ -104,27 +105,46 @@ class RuntimesTest < DuelTest
   # whose means are of the benchmarks that each was timed on.
   def test_every_runtime_named
     with_fake_workers do |workers|
-      timed(workers, "a", 0.5)
+      workers.per_iteration.update("candidate" => 50_000, "runtime 3" => 200_000)
+      workers.benchmark("a")
       timed(workers, "just here", 0.1, only: "candidate")
       timed(workers, "just there", 0.1, only: "baseline")
       workers.jit = {"candidate" => "yjit"}
       status, out, json, markdown = runtimes(config: NAMED)
 
       assert_equal 0, status
-      assert_includes out, "  not compared: just here, which isn't defined on interpreter\n  not compared: just there, which isn't defined on yjit\n"
+      assert_includes out, " on yjit and plain with interpreter, in #{@root} "
+      assert_equal <<~OUT, out[/^  not compared.*?(?=\n\w)/m].gsub(/^  a +/, "  a ")
+        \x20 not compared: just here, which isn't defined on interpreter
+          not compared: just there, which isn't defined on yjit
+          not compared: just there, which isn't defined on plain
+          not compared: just here, which isn't defined on plain
+          a yjit 2.00x faster, plain 2.00x slower
+      OUT
+      assert_includes out, "\nCompared 1 of 3 benchmarks on yjit with interpreter\nCompared 1 of 2 benchmarks on plain with interpreter\n" \
+        "Compared 1 of 2 benchmarks on plain with yjit\nyjit, next to interpreter: 2.00x faster (the geometric mean of its benchmarks: 0.500 [0.500, 0.500])\n" \
+        "plain, next to interpreter: 2.00x slower (the geometric mean of its benchmarks: 2.000 [2.000, 2.000])\n" \
+        "plain, next to yjit: 4.00x slower (the geometric mean of its benchmarks: 4.000 [4.000, 4.000])\n\nCPU time"
+      assert_equal 15, workers.made.size, "each measured once"
       assert_equal <<~OUT, out[/^CPU time.*/m]
         CPU time, next to interpreter's:
-          benchmark                yjit          plain
-          a                        2.00x faster  2.00x faster
-          just here                not compared  not compared
-          just there               not compared  not compared
-          geometric mean (1 of 3)  2.00x faster  2.00x faster
+          benchmark                yjit          plain         plain next to yjit
+          a                        2.00x faster  2.00x slower  4.00x slower
+          just there               not compared  not compared  not compared
+          just here                not compared  not compared  not compared
+          geometric mean (1 of 3)  2.00x faster  2.00x slower  4.00x slower
       OUT
-      assert_equal [{"interpreter" => ["just here"], "yjit" => ["just there"]}, {"interpreter" => ["just here"], "plain" => ["just there"]}],
+      assert_equal [{"interpreter" => ["just here"], "yjit" => ["just there"]}, {"interpreter" => [], "plain" => ["just there"]}],
         json.fetch("runtimes").map { |runtime| runtime.fetch("not_defined") }
       assert_includes markdown, "### 🟢 Duel: yjit, plain compared with interpreter\n"
       assert_operator markdown, :end_with?, "\n- just here, which isn't defined on interpreter\n- just there, which isn't defined on yjit\n" \
-        "- just there, which isn't defined on plain\n"
+        "- just there, which isn't defined on plain\n- just here, which isn't defined on plain\n"
+      pair, = json.fetch("pairs")
+
+      assert_equal [1, "yjit", "plain", 1, 2], [json.fetch("pairs").size, *pair.values_at("baseline", "name", "compared", "of")]
+      assert_in_delta 4.0, pair.fetch("geometric_mean")
+      assert_equal [["a", 4.0, 50_000.0, 200_000.0]],
+        pair.fetch("benchmarks").map { |each| [each.fetch("name"), *each.fetch("cpu").values_at("ratio", "baseline", "runtime")] }
       _, out, json = runtimes("--filter", "a")
 
       refute_includes out, "just"
@@ -159,30 +179,31 @@ class RuntimesTest < DuelTest
       status, out, json, markdown = runtimes("interpreter", "plain")
 
       assert_equal 1, status
-      assert_includes out, "\nERROR a: Duel::Failed: head-1: RuntimeError: oops\n"
+      assert_includes out, "\nERROR a, on interpreter: Duel::Failed: base-1: RuntimeError: oops\n"
       assert_includes out, "plain, next to interpreter: 1.73x slower"
       assert_includes out, "Compared 2 of 3 benchmarks\n"
       assert_match(/^  a +error$/, out)
       assert_equal ["failed", 1], json.values_at("status", "exit")
-      assert_equal ["Duel::Failed: head-1: RuntimeError: oops", nil], json.fetch("runtimes").first.fetch("benchmarks").first.values_at("error", "cpu")
+      assert_equal ["Duel::Failed: base-1: RuntimeError: oops", nil], json.fetch("runtimes").first.fetch("benchmarks").first.values_at("error", "cpu")
       assert_nil json.fetch("runtimes").first.fetch("benchmarks").first.fetch("cant_run_on")
       assert_equal "### 🔻 Duel: 1 benchmark failed\n", markdown.lines.first
-      ["| `a` | error |\n", "| geometric mean (2 of 3) | 1.73x slower |\n", "\n- a, on plain: Duel::Failed: head-1: RuntimeError: oops\n"].each { |said| assert_includes markdown, said }
+      ["| `a` | error |\n", "| geometric mean (2 of 3) | 1.73x slower |\n", "\n- a, on interpreter: Duel::Failed: base-1: RuntimeError: oops\n"].each { |said| assert_includes markdown, said }
     end
   end
 
-  # The notes say which runtime one that's broken failed on.
+  # What's said of one that failed has the runtime it failed on first.
   def test_where_a_benchmark_failed
-    runtimes = %w[first other].map { |name| Duel::Runtime.new(name) }
-    comparison = Duel::RuntimeComparison.new(Duel::Config.new(tmpdir), settings, *runtimes, out: StringIO.new)
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      run = ran(%i[first other third])
+      {"Duel::Failed: base-1: oops" => "first", "Duel::Failed: base-12 worker exited" => "first", "Duel::Failed: head-1: base-1" => "other",
+       "Duel::TooMuchMemory: rt03-1: oops" => "third", "Duel::Failed: x\nDuel::Failed: base-1" => nil, "Duel::Failed: base-x" => nil,
+       "RuntimeError: rt04-1: oops" => nil, "oops" => nil}.each do |error, name|
+        run.send(:conclude, [Duel::RuntimeResult.new("a", broken: error)], [])
 
-    {"Duel::Failed: base-1: oops" => "first", "Duel::Failed: base-12 worker exited" => "first", "Duel::Failed: head-1: base-1" => "other",
-     "Duel::Failed: x\nDuel::Failed: base-1" => "other", "Duel::Failed: base-x" => "other", nil => "other"}.each do |error, name|
-      assert_equal name, comparison.runtime(Duel::Result.new("a").tap { |result| result.error = error }).name
+        assert_equal [["a", name, error, false]], run.failed
+      end
     end
-    unable = Duel::Result.new("a").tap { |result| [result.unable = "baseline", result.error = "base-1: oops"] }
-
-    assert_equal "first", comparison.runtime(unable).name
   end
 
   # One that only one of the two can't run is that runtime's gap, not a
@@ -287,26 +308,26 @@ class RuntimesTest < DuelTest
   # A mean whose interval has 1 in it is too close to call, at the run's
   # confidence, and one without an interval says what it is alone.
   def test_how_sure_a_mean_is
-    result = lambda do |interval|
-      Duel::Result.new("a").tap { |one| (one.n = 1) && one.timed["cpu"] = {"median" => 1.1, "interval" => interval, "pairs" => 60, "verdict" => "slower", "baseline" => 10, "candidate" => 11, "unit" => "ns"} }
-    end
-    said = lambda do |interval, confidence = 0.99|
-      comparison, = compared(Duel::Runtime.new("first"), Duel::Runtime.new("other"), confidence:)
-      comparison.send(:report, [result.call(interval)], 1.0)
-      @out.string.lines.last
-    end
     with_fake_workers do |workers|
       timed(workers, "a", 2)
+      run = nil
+      said = lambda do |interval, confidence = 0.99|
+        run = ran(%i[first other], confidence:)
+        result = Duel::RuntimeResult.new("a")
+        result.n = 1
+        result.pairs[%w[baseline candidate]] = {"median" => 1.1, "interval" => interval, "pairs" => 60, "verdict" => "slower", "baseline" => 10,
+                                                "candidate" => 11, "unit" => "ns"}
+        run.send(:conclude, [result], [])
+        run.send(:report, [result], 1.0)
+        @out.string.lines.last
+      end
 
       assert_equal "other, next to first: too close to call (the geometric mean of its benchmarks: 1.100 [0.990, 1.222])\n", said.call([0.99, 1.1**2 / 0.99])
       assert_equal "other, next to first: 1.10x slower (the geometric mean of its benchmarks: 1.100 [1.050, 1.152])\n", said.call([1.05, 1.1**2 / 1.05])
       assert_equal "other, next to first: 1.10x slower (the geometric mean of its benchmarks: 1.100)\n", said.call(nil)
-      comparison, = compared(Duel::Runtime.new("first"), Duel::Runtime.new("other"))
-      wide = result.call([0.99, 1.1**2 / 0.99])
-      wider = Duel::RuntimeReport.new([[comparison, [wide]]], failed: {}, settings: settings(confidence: 0.5), exit: 0)
-
-      assert_operator wider.to_h.fetch("runtimes").first.fetch("geometric_mean_interval").first, :<, 1.0
-      assert_equal "  geometric mean  too close to call\n", wider.text.lines.last
+      assert_includes said.call([0.99, 1.1**2 / 0.99], 0.5), "too close to call"
+      assert_operator report(run).to_h.fetch("runtimes").first.fetch("geometric_mean_interval").first, :<, 1.0
+      assert_equal "  geometric mean  too close to call\n", report(run).text.lines.last
     end
   end
 
@@ -314,14 +335,14 @@ class RuntimesTest < DuelTest
   def test_one_that_timed_nothing
     with_fake_workers do |workers|
       timed(workers, "a", 2)
-      first = Duel::Runtime.new("first")
-      one = compared(first, Duel::Runtime.new("one"))
       workers.fail("head-1", "setup", "a")
-      made = report(compared(first, Duel::Runtime.new("none")), one)
+      run = ran(%i[first none one])
+      made = report(run).to_h
 
-      assert_equal [nil, 2.0], made.to_h.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean")&.round(3) }
-      assert_equal [nil, [2.0, 2.0]], made.to_h.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean_interval")&.map { |bound| bound.round(3) } }
-      assert_equal "  geometric mean  not timed  2.00x slower\n", made.text.lines.last
+      assert_equal [nil, 2.0], made.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean")&.round(3) }
+      assert_equal [nil, [2.0, 2.0]], made.fetch("runtimes").map { |runtime| runtime.fetch("geometric_mean_interval")&.map { |bound| bound.round(3) } }
+      assert_equal "  geometric mean  not timed  2.00x slower  not timed\n", report(run).text.lines.last
+      refute_predicate run, :passed?, "one was compared on nothing"
     end
   end
 
@@ -432,22 +453,6 @@ class RuntimesTest < DuelTest
     end
   end
 
-  # However many are compared, the run has one time limit.
-  def test_one_time_limit
-    comparison = Duel::RuntimeComparison.new(Duel::Config.new(tmpdir), settings(time_limit: 5.0), nil, nil, out: StringIO.new, since: 100.0)
-
-    assert_in_delta 105.0, comparison.send(:deadline)
-    given = []
-    made = Duel::RuntimeComparison.method(:new)
-    with_fake_workers do |workers|
-      timed(workers, "a", 2)
-      stub(Duel::RuntimeComparison, :new, ->(*args, **options) { (given << options.fetch(:since)) && made.call(*args, **options) }) { runtimes }
-    end
-
-    assert_equal [2, 1], [given.size, given.uniq.size]
-    assert_in_delta Process.clock_gettime(Process::CLOCK_MONOTONIC), given.first, 60
-  end
-
   # Names and JITs of any length leave both environments as long.
   def test_environments_as_long
     with_fake_workers do |workers|
@@ -461,9 +466,9 @@ class RuntimesTest < DuelTest
   end
 
   def test_why
-    why = ->(error) { Duel::RuntimeComparison.why(Duel::Result.new("a").tap { |result| result.error = error }) }
+    said = ["head-12 worker exited", "base-1: X: oops\n  at", "Duel::Failed: head-1: oops"].map { |error| Duel::RuntimeComparison.why(error) }
 
-    assert_equal ["worker exited", "X: oops", "Duel::Failed: head-1: oops"], ["head-12 worker exited", "base-1: X: oops\n  at", "Duel::Failed: head-1: oops"].map(&why)
+    assert_equal ["worker exited", "X: oops", "Duel::Failed: head-1: oops"], said
   end
 
   def test_too_close_to_call
@@ -482,7 +487,9 @@ class RuntimesTest < DuelTest
       assert_equal 1, status
       assert_includes out, "\nTIME LIMIT: the run measured for longer than "
       assert_equal ["a"], json.fetch("runtimes").first.fetch("cut_short").fetch("unmeasured")
-      assert_includes markdown, "\n- plain: the run measured for longer than "
+      assert_includes out, "\nERROR a: not measured: the run reached its time limit"
+      assert_includes markdown, "\n- a: not measured: the run reached its time limit"
+      assert_includes markdown, "\n- the run measured for longer than "
     end
   end
 
@@ -496,6 +503,7 @@ class RuntimesTest < DuelTest
       assert_equal ["runtimes", "nothing_to_compare", "duel: no benchmark to compare", nil, nil, []],
         json.values_at("kind", "status", "message", "root", "baseline", "runtimes")
       assert_equal [0, %w[kind root baseline runtimes]], [json.fetch("exit"), json.keys & %w[kind root baseline runtimes]]
+      assert_empty json.fetch("pairs")
       assert_equal "### ⬜ Duel: nothing to compare\n", markdown.lines.first
       timed(workers, "a", 2)
 
@@ -545,64 +553,191 @@ class RuntimesTest < DuelTest
     assert_operator help, :start_with?, "Usage: duel runtimes [options] [RUNTIME...]\n"
   end
 
-  # A comparison of +first+ with +other+, and its results.
-  def compared(first, other, config: Duel::Config.new(tmpdir), **set)
-    comparison = Duel::RuntimeComparison.new(config, settings(processes: 5, **set), first, other, out: (@out = StringIO.new))
-    [comparison, comparison.run]
+  # A run on runtimes of those names (or those it's given), that ran.
+  def ran(runtimes, config: Duel::Config.new(tmpdir), processes: 5, **set)
+    runtimes = runtimes.map { |each| each.is_a?(Symbol) ? Duel::Runtime.new(each.to_s) : each }
+    Duel::RuntimeRun.new(config, settings(processes:, **set), runtimes, out: (@out = StringIO.new)).tap(&:run)
   end
 
-  def report(*each) = Duel::RuntimeReport.new(each, failed: {}, settings: settings, exit: 0)
+  def report(run) = Duel::RuntimeReport.new(run, exit: 0)
 
   def test_its_tree
     config = Duel::Config.new(tmpdir)
-    root = ->(dir) { Duel::RuntimeComparison.new(config, settings(candidate_dir: dir), nil, nil, out: StringIO.new).root }
+    root = ->(dir) { Duel::RuntimeRun.new(config, settings(candidate_dir: dir), [], out: StringIO.new).root }
 
     assert_equal [tmpdir, File.expand_path("/other"), File.join(Dir.pwd, "lib")], [nil, "/other", "lib"].map(&root)
   end
 
-  # CPU time alone is judged: the rest can't be compared between Rubies.
-  def test_what_it_judges
-    judging = Duel::RuntimeComparison.new(Duel::Config.new(tmpdir), settings, nil, nil, out: StringIO.new).send(:judging)
-    cpu = {"name" => "cpu"}
+  # With more than three, the pairs without the first are in the JSON
+  # alone.
+  def test_many_runtimes
+    with_fake_workers do |workers|
+      workers.per_iteration.update("candidate" => 50_000, "runtime 3" => 200_000, "runtime 4" => 400_000)
+      workers.benchmark("a")
+      workers.benchmark("b")
+      run = ran(%i[first second third fourth])
+      pairs = [%w[first second], %w[first third], %w[first fourth], %w[second third], %w[second fourth], %w[third fourth]]
+      named = ->(comparisons) { comparisons.map { |each| [each.baseline.name, each.candidate.name] } }
 
-    assert_same false, judging.new_on_baseline?(nil), "they run the same code"
-    assert_same false, judging.counts?
-    assert_equal [cpu], judging.metrics(nil, [{"name" => "allocations"}, cpu, {"name" => "other"}])
+      assert_equal [pairs, pairs.first(3), pairs.first(3), pairs.last(3)], [run.comparisons, run.with_first, run.shown, run.others].map(&named)
+      assert_includes @out.string, " on second, third and fourth with first, in "
+      assert_equal [["a", "2.00x faster", "2.00x slower", "4.00x slower"]], [report(run).text.lines[3].split(/  +/).drop(1).map(&:strip)]
+      assert_equal "  benchmark       second        third         fourth\n", report(run).text.lines[2]
+      assert_equal [["second", "third", 4.0], ["second", "fourth", 8.0], ["third", "fourth", 2.0]],
+        report(run).to_h.fetch("pairs").map { |pair| [pair.fetch("baseline"), pair.fetch("name"), pair.fetch("geometric_mean").round(3)] }
+      refute_includes @out.string, "next to second"
+      assert_same run.runtimes.fetch("baseline"), run.first
+    end
   end
 
-  # Means are of the benchmarks timed on every runtime, and names and
-  # notes are as Markdown takes them.
+  # What not every runtime has is said of those that don't, in each pair.
+  def test_what_one_of_three_doesnt_have
+    with_fake_workers do |workers|
+      %w[a b c].each { |name| workers.benchmark(name) }
+      workers.define_singleton_method(:benchmarks) { |side = nil| super(side).except(*{"candidate" => %w[c], "runtime 3" => %w[b]}[side]) }
+      workers.broken["runtime 3"] = {"duel/b.rb" => "LoadError: no b"}
+      workers.broken["candidate"] = {"duel/c.rb" => "LoadError: no c"}
+      pure = Duel::Runtime.new("pure", bundle: :pure_ruby)
+      run, hash = stub(Duel::BundledGems, :of, ->(_) { [[], ["json"]] }) do
+        with_env("BUNDLE_GEMFILE" => "/Gemfile") { ran([Duel::Runtime.new("first"), Duel::Runtime.new("second"), pure]).then { |all| [all, report(all).to_h] } }
+      end
+
+      assert_equal [%w[a b], %w[a c], %w[a]], run.comparisons.map { |comparison| comparison.results.map(&:name) }
+      assert_equal [[2, 3], [2, 3], [1, 3]], run.comparisons.map(&:coverage)
+      assert_equal "  b                        same               not compared       not compared\n", report(run).text.lines[4]
+      assert_equal [{"first" => {}, "second" => {"duel/c.rb" => "LoadError: no c"}}, {"first" => {}, "pure" => {"duel/b.rb" => "LoadError: no b"}}],
+        hash.fetch("runtimes").map { |each| each.fetch("not_loaded") }
+      assert_equal [{"first" => [], "second" => []}, {"first" => [], "pure" => ["json"]}], hash.fetch("runtimes").map { |each| each.fetch("gems_left_out") }
+    end
+  end
+
+  # Means are of what's timed on every runtime.
+  def test_means_of_the_same_benchmarks
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.benchmark("b") { |side, n, _| {"timed" => {"cpu" => n * ((side == "candidate") ? 900_000 : 100_000)}, "counted" => {}, "heap" => 0} }
+      workers.fail("rt03-1", "setup", "b")
+      run = ran(%i[first second third])
+
+      assert_equal %w[a], run.timed_everywhere
+      assert_equal [1.0, 1.0, 1.0], run.comparisons.map { |comparison| comparison.mean(%w[a]).ratio.round(3) }
+      assert_in_delta 3.0, run.comparisons.first.mean(%w[a b]).ratio
+    end
+  end
+
+  # A benchmark that fails on every one says so once on its line, and one
+  # that fails on one at random is an error of its own.
+  def test_failures_on_several
+    with_fake_workers do |workers|
+      %w[a b].each { |name| workers.benchmark(name) }
+      %w[base-1 head-1 rt03-1].each { |label| workers.fail(label, "setup", "a") }
+      run = ran(%i[first second third])
+
+      assert_match(/^  a +error$/, @out.string)
+      assert_includes report(run).markdown, "### 🟢 Duel: 1 benchmark failed\n"
+      result = Duel::RuntimeResult.new("b")
+      heading = lambda do |unable|
+        result.failures["candidate"] = Duel::RuntimeResult::Failure.new("head-1: oops", unable)
+        run.send(:conclude, [result], [])
+        report(run).markdown.lines.first
+      end
+
+      assert_equal ["### 🟢 Duel: 1 benchmark failed\n", "### 🟢 Duel: second, third compared with first\n"], [false, true].map(&heading)
+      assert_equal [["b", "second", "head-1: oops", true]], run.failed
+    end
+  end
+
+  # A worker of each is started to see what they take, and one that
+  # doesn't start is left out there and then.
+  def test_fits_those_that_start
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.fail("rt03-1", "new", error: Duel::Failed.new("rt03-1 worker exited"))
+      free = 17 << 30
+      run = stub(Duel::Memory, :available, -> { free -= 1 << 30 }) { ran(%i[first second third], jobs: 2, processes: 8, fit: %i[jobs processes]) }
+
+      assert_equal({"third" => "rt03-1 worker exited"}, run.left_out.transform_values { |why| why.partition(". ").first })
+      assert_match(/\A\nERROR third wasn't compared: rt03-1 worker exited.*\nA worker of each version takes .*\nComparing /, @out.string)
+      assert_equal %w[first second], run.runtimes.each_value.map(&:name)
+    end
+  end
+
+  # Without the first, there's nothing to compare the rest with.
+  def test_the_first_left_out
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      config = Duel::Config.new(tmpdir)
+      fails = %w[rt03 base]
+      config.prepare(:version) { |version| fails.include?(version.name) ? raise(version.name) : {} }
+
+      assert_equal "RuntimeError: base", assert_raises(Duel::Error) { ran(%i[first second third fourth], config:) }.message
+      fails.replace(%w[head rt03])
+      error = assert_raises(Duel::Error) { ran(%i[first second third], config:) }
+
+      assert_equal ["RuntimeError: head", "\nERROR second wasn't compared: RuntimeError: head\n"], [error.message, @out.string]
+      assert_empty workers.made
+    end
+  end
+
+  # What nothing set is the default of the runtimes' Rubies.
+  def test_defaults_by_the_runtimes_engines
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      engines = %w[ruby ruby jruby]
+      run = stub(Duel::Rubies, :engine!, ->(*) { engines.shift || "ruby" }) { ran(%i[first second third], timeout: 1.0, by_engine: %i[timeout]) }
+
+      assert_in_delta 300.0, run.settings.timeout
+    end
+  end
+
+  # One that a runtime can't run is compared on the others.
+  def test_a_gap_in_one_of_three
+    with_fake_workers do |workers|
+      workers.per_iteration.update("candidate" => 50_000, "runtime 3" => 200_000)
+      %w[a b].each { |name| workers.benchmark(name) }
+      workers.fail("base-1", "setup", "a")
+      run = ran(%i[first second third])
+      hash = report(run).to_h
+
+      assert_predicate run, :passed?
+      assert_equal [["a", "first", "base-1: RuntimeError: oops", true]], run.failed
+      assert_equal %w[b], run.timed_everywhere
+      assert_match(/^  a .*s n=\d+ +second not compared, third not compared$/, @out.string)
+      assert_equal "  a                        not compared  not compared  4.00x slower\n", report(run).text.lines[3]
+      assert_equal [[1, 2], [1, 2], [2, 2]], run.comparisons.map(&:coverage)
+      assert_equal %w[first first], hash.fetch("runtimes").map { |each| each.fetch("benchmarks").first.fetch("cant_run_on") }
+      assert_nil hash.fetch("pairs").first.fetch("benchmarks").first.fetch("cant_run_on")
+      assert_includes report(run).markdown, " compared with first\n"
+    end
+  end
+
+  # Names and notes are as Markdown takes them.
   def test_a_report
     with_fake_workers do |workers|
       long = "a | benchmark whose name is longer than the mean's"
       timed(workers, long, 4)
-      timed(workers, "shared", 4)
-      first = Duel::Runtime.new("in_terpreter", jit: :none)
-      workers.jit = {"candidate" => "yjit"}
-      one = compared(first, Duel::Runtime.new("y_jit_", jit: :yjit))
-      timed(workers, "late", 16)
       timed(workers, "fails", 1)
-      %w[head-1 base-1].each { |label| workers.fail(label, "setup", "fails") }
-      workers.jit = {"candidate" => "zjit"}
-      two = compared(first, Duel::Runtime.new("z", jit: :zjit))
-      two.last.find(&:error).error = "<b>one\ntwo"
-      made = report(one, two)
-      hash = made.to_h
+      %w[head-1 base-1 rt03-1].each { |label| workers.fail(label, "setup", "fails", error: Duel::Failed.new("#{label}: <b>one\ntwo")) }
+      workers.jit = {"candidate" => "yjit", "runtime 3" => "zjit"}
+      run = ran([Duel::Runtime.new("in_terpreter", jit: :none), Duel::Runtime.new("y_jit_", jit: :yjit), Duel::Runtime.new("z", jit: :zjit)])
+      hash = report(run).to_h
 
       assert_equal ["none", "yjit", "zjit"], [hash.fetch("baseline"), *hash.fetch("runtimes")].map { |each| each.fetch("jit") }
-      hash.fetch("runtimes").each { |each| assert_in_delta 4.0, each.fetch("geometric_mean") }
       benchmarks = hash.fetch("runtimes").last.fetch("benchmarks").to_h { |each| [each.fetch("name"), each] }
 
-      assert_equal [nil, "<b>one\ntwo"], benchmarks.fetch("fails").values_at("cpu", "error")
-      assert_equal "  benchmark#{" " * (long.size - 9)}  y_jit_        z\n", made.text.lines[2]
-      markdown = made.markdown
+      assert_equal [nil, "Duel::Failed: base-1: <b>one\ntwo"], benchmarks.fetch("fails").values_at("cpu", "error")
+      assert_equal "  benchmark#{" " * (long.size - 9)}  y_jit_        z             z next to y_jit_\n", report(run).text.lines[2]
+      markdown = report(run).markdown
 
-      assert_includes markdown, "| #{Duel::Report.code(Duel::Report.cell(long))} | 4.00x slower | 4.00x slower |\n"
-      assert_includes markdown, "\n- #{Duel::Report.escape("fails, on z: <b>one")}\n"
+      assert_includes markdown, "| #{Duel::Report.code(Duel::Report.cell(long))} | 4.00x slower | 4.00x slower | same |\n"
+      assert_includes markdown, "\n- #{Duel::Report.escape("fails, on in_terpreter: Duel::Failed: base-1: <b>one")}\n"
       refute_includes markdown, "<b>"
       refute_match(/one\n\n/, markdown, "a list, unbroken")
-      assert_equal "### 🟢 Duel: #{Duel::Report.escape("y_jit_ compared with in_terpreter")}\n", report(one).markdown.lines.first
+      assert_equal "### 🟢 Duel: 1 benchmark failed\n", markdown.lines.first
       assert_includes @out.string, "  z: #{RUBY_DESCRIPTION}, jit: zjit\n"
+      heading = report(ran([Duel::Runtime.new("in_terpreter"), Duel::Runtime.new("y_jit_")], filter: /\|/)).markdown.lines.first
+
+      assert_equal "### 🟢 Duel: #{Duel::Report.escape("y_jit_ compared with in_terpreter")}\n", heading
     end
   end
 

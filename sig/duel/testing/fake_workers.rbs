@@ -125,6 +125,9 @@ module Duel
 
         def kill: () -> void
 
+        # What each has for its version.
+        def its: [T] (Hash[String, T] each) -> T
+
         def sample: (String name, Integer n, ?runs: Integer, ?count: bool) -> untyped
 
         def description: () -> String

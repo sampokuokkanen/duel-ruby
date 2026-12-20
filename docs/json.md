@@ -326,18 +326,19 @@ the following:
 | `kind` | `"runtimes"`. |
 | `root` | The tree whose code was run, as an absolute path. `null` without a comparison. |
 | `baseline` | The first runtime, which the others are compared with: its `name`, its `jit` (or `null` for its Ruby's default), and its `ruby` (`RUBY_DESCRIPTION`). `null` without a comparison. |
-| `runtimes` | The others, in order (see below). |
+| `runtimes` | The others, in order, each compared with the first (see below). |
+| `pairs` | Each pair without the first, with the same samples: the `name` of one, the name of its `baseline`, and the `geometric_mean`, `geometric_mean_interval`, `compared`, `of` and `benchmarks` of the two, as each of `runtimes` has them. With three runtimes, it's the second and the third. `[]` with two. |
 | `not_compared` | Why each runtime that couldn't be compared wasn't (its workers didn't start, say, or a `c.prepare` block raised), by its name. |
 
-Its `status` is `"failed"` only when a benchmark failed on both of two
-runtimes or wasn't measured, when a runtime didn't start, or when nothing
-could be timed on both.
+Its `status` is `"failed"` only when a benchmark failed on every runtime
+or wasn't measured, when a runtime didn't start, or when nothing could be
+timed on both the first and another.
 
 Each of `runtimes` has a `name`, `jit` and `ruby` too, and the following:
 
 | Key | What it is |
 |---|---|
-| `seconds` | How long comparing it with the first took. |
+| `seconds` | How long the run took: they're all measured together. |
 | `geometric_mean` | The geometric mean of its ratios, over the benchmarks timed on every runtime compared (but for one that timed none, whose own is `null`), or `null` where there are none. |
 | `geometric_mean_interval` | That mean's confidence interval, `[low, high]`, or `null` without one. With 1 in it, which runtime is faster is too close to call. |
 | `not_defined` | The benchmarks not compared, as only one of the two defines them: a list of names for each runtime that doesn't, by its name. |

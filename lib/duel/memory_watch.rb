@@ -50,6 +50,16 @@ module Duel
       raise @over = TooMuchMemory.new(said(all)) if all > limit
     end
 
+    # What +workers+ took when each was last read, in all.
+    def taken(workers) = @taken.fetch_values(*workers.map(&:label)).sum
+
+    # Leaves +workers+ out from now on, as they've been killed for what
+    # they took: the rest go on with what they may take.
+    def forget(workers)
+      workers.each { |worker| @taken.delete(worker.label) }
+      @over = nil
+    end
+
     private
 
     # What they all take, with +worker+ taking +taken+.

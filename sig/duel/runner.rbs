@@ -156,6 +156,10 @@ module Duel
     # be a choice, as Config#ruby takes, until it's prepared.)
     def self.new: (String name, String root, ?Config::ruby ruby, ?Hash[String, String?]? env, ?String? engine, ?Runtime? runtime) -> instance
 
+    # The name of the +index+th of the sides of a run that may have more
+    # than two.
+    def self.name_of: (Integer index) -> String
+
     # What its workers, and its version's resources, are named for.
     def label: () -> String
 
@@ -276,6 +280,12 @@ module Duel
     # What #run does.
     def compare_all: () -> Array[Result]
 
+    # Measures every benchmark for the first time: names, and results.
+    def measure_first: () -> [Array[String], Array[Result]]
+
+    # Keeps what a lane's workers said as they started.
+    def learn: (Lane lane) -> void
+
     # The names of the benchmarks the run measures.
     def measurable: () -> Array[String]
 
@@ -291,6 +301,12 @@ module Duel
 
     # Each side, prepared once for the run.
     def prepare: () -> Hash[String, Side]
+
+    # Runs a side's prepare blocks.
+    def prepare_side: (Side side) -> void
+
+    # Finds a side's Ruby, engine and environment.
+    def find_ruby: (Side side) -> void
 
     # Each side, its Ruby found.
     def find_rubies: () -> Hash[String, Side]
@@ -355,6 +371,9 @@ module Duel
     # Across the board, of +results+.
     def across_of: (Array[Result] results) -> Across
 
+    # The kind of lane it measures on.
+    def lane_class: () -> singleton(Lane)
+
     def open_lane: () -> Lane
 
     # How its lanes judge a benchmark: `duel`'s way, where a kind of run
@@ -378,6 +397,9 @@ module Duel
     def attempt: (String name) { () -> Result } -> Result?
 
     def errored: (String name, Exception error) -> Result
+
+    # The result of a benchmark that has none but its error.
+    def failed_result: (String name, String error) -> Result
 
     # Notes that a measurement of +name+ just ended.
     def ended: (String name) -> void

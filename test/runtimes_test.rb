@@ -377,17 +377,17 @@ class RuntimesTest < DuelTest
 
         What each JIT compiled, and how its code ran once warm:
           benchmark  runtime  compiled      ran compiled  side exits an iteration  calls not specialized
-          a          yjit     8 in 3.1ms    97.5%         2.00 (leave)             25.0%
+          a          yjit     8 in 3.1ms    97.5%         2.00 (leave)             20.0%
           b          yjit     not measured
       OUT
       assert_includes out, "\nthe compiling of b on yjit wasn't measured: it crashed\n"
       assert_includes markdown, "\n\nWhat each JIT compiled, and how its code ran once warm:\n\n" \
         "| benchmark | runtime | compiled | ran compiled | side exits an iteration | calls not specialized |\n| --- | --- | --- | --- | --- | --- |\n" \
-        "| `a` | yjit | 8 in 3.1ms | 97.5% | 2.00 (leave) | 25.0% |\n| `b` | yjit | not measured |  |  |  |\n\n- `"
+        "| `a` | yjit | 8 in 3.1ms | 97.5% | 2.00 (leave) | 20.0% |\n| `b` | yjit | not measured |  |  |  |\n\n- `"
       a, b = json.fetch("jit_stats")
 
       assert_equal({"name" => "a", "runtimes" => {"yjit" => {"compiled" => 8, "compile_seconds" => 0.0031, "ran_compiled" => 0.975, "side_exits" => 2.0,
-                                                             "exit_reason" => "leave", "calls_not_specialized" => 0.25, "iterations" => 1,
+                                                             "exit_reason" => "leave", "calls_not_specialized" => 0.2, "iterations" => 1,
                                                              "once_warm" => after.merge("num_send" => 4), "stats" => after, "error" => nil}}}, a)
       assert_equal ["b", nil, {}, "head-11: it crashed"], [b.fetch("name"), *b.dig("runtimes", "yjit").values_at("compiled", "stats", "error")]
     end
@@ -400,7 +400,7 @@ class RuntimesTest < DuelTest
       cells = ->(after, iterations = 1) { report(ran(%i[first other])).send(:jit_cells, Duel::JITStats.new({}, after, iterations)) }
 
       assert_equal ["2", "", "", ""], cells.call({"compiled_iseq_count" => 2})
-      assert_equal ["2", "", "none", "0.0%"], cells.call({"compiled_iseq_count" => 2, "compile_time_ns" => 0, "side_exit_count" => 4, "exit_a" => 4, "send_count" => 5,
+      assert_equal ["2", "", "none", "0.0%"], cells.call({"compiled_iseq_count" => 2, "compile_time_ns" => 0, "side_exit_count" => 4, "exit_a" => 4, "optimized_send_count" => 5,
                                                           "dynamic_send_count" => 0}, 1000)
       assert_equal ["2 in 2.0s", "", "0.01", ""], cells.call({"compiled_iseq_count" => 2, "compile_time_ns" => 2_000_000_000, "side_exit_count" => 5}, 1000)
     end

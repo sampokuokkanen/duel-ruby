@@ -11,12 +11,14 @@ module Duel
 
   class JITStats
     # The options that have CRuby count, by JIT: quietly, or it prints them
-    # all as it ends. They slow the code down.
-    OPTIONS = {"yjit" => "--yjit-stats=quiet", "zjit" => "--zjit-stats=quiet"}.freeze
+    # all as it ends. They slow the code down. (To ZJIT, =quiet would be a
+    # file to write them to.)
+    OPTIONS = {"yjit" => "--yjit-stats=quiet", "zjit" => "--zjit-stats-quiet"}.freeze
 
-    # The counters of the calls each JIT compiled, and of those that it
-    # couldn't specialize, so that each looks its method up as it runs.
-    CALLS = {"num_send" => "num_send_dynamic", "send_count" => "dynamic_send_count"}.freeze
+    # The counters of the calls that each JIT specialized, and of those that
+    # it couldn't, so that each looks its method up as it runs. Neither
+    # counts the other's.
+    CALLS = {"num_send" => "num_send_dynamic", "optimized_send_count" => "dynamic_send_count"}.freeze
 
     # What the counters of side exits by their reason start with.
     REASON = /\Aexit_/
@@ -49,8 +51,10 @@ module Duel
     # How many of its calls it couldn't specialize, from 0 to 1, or nil
     # where it made none.
     def unspecialized
-      made = CALLS.keys.find { |name| gained[name]&.positive? } or return
-      gained.fetch(CALLS.fetch(made)).fdiv(gained.fetch(made))
+      specialized = CALLS.keys.find { |name| gained.key?(name) } or return
+      dynamic = gained.fetch(CALLS.fetch(specialized))
+      calls = gained.fetch(specialized) + dynamic
+      dynamic.fdiv(calls) if calls.positive?
     end
 
     # What each counter gained in those iterations.

@@ -62,8 +62,9 @@ CPU time, next to interpreter's:
 memory each took, and what each JIT compiled.
 
 It writes the same report as `duel runtimes`, and takes the same options,
-such as `--filter`, `--cold`, `--history`, `--markdown` and `--json`. Two
-more are its own:
+such as `--filter`, `--cold`, `--history`, `--markdown` and `--json`, but
+not `--file` or `--candidate`, as what it runs is the suite. Two more are
+its own:
 
 | Option | What it does |
 |---|---|

@@ -151,12 +151,13 @@ class WorkerProcessTest < DuelTest
     stub(Duel::ProcessSample, :new, ->(*args, **options) { (made << [args, options]) && runs }) do
       assert_equal({"timed" => {}}, worker.run({"command" => %w[bin/rails runner 1], "code" => nil}))
       worker.run({"command" => nil, "code" => "require 'x'"})
+      worker.run({"command" => nil, "code" => nil, "script" => "/s.rb"})
     end
     worker.stop
 
     options = {env: {"E" => "1"}, chdir: "/base", log: File.join(@dir, "head-1.log"), timeout: 5.0}
 
-    assert_equal [[["head-1"], options], %w[bin/rails runner 1], [ruby, "-I", "/base/lib", "-e", "require 'x'"], :stop], made
+    assert_equal [[["head-1"], options], %w[bin/rails runner 1], [ruby, "-I", "/base/lib", "-e", "require 'x'"], [ruby, "-I", "/base/lib", "/s.rb"], :stop], made
   end
 
   # A process benchmark's processes load the worker's copies of its

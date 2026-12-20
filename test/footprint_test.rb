@@ -23,7 +23,7 @@ class FootprintTest < DuelTest
         120
       end
       stub(Duel::Footprint, :idle, idle) do
-        assert_equal 380, Duel::Footprint.duels(side, tmpdir, timeout: 7.0)
+        assert_equal 380, Duel::Footprint.duels(side(env: {"X" => "1", "DUEL_FILES" => "file:/a.rb"}), tmpdir, timeout: 7.0)
         workers.resident["head-0"] = 100
 
         assert_equal 0, Duel::Footprint.duels(side, tmpdir, timeout: 7.0), "no less than none"

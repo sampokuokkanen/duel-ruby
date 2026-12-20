@@ -20,6 +20,16 @@ class CLITest < DuelTest
     flunk "OptionParser's own --version exits"
   end
 
+  # Each file, by its whole path, once.
+  def test_files
+    a, b = %w[a.rb b.rb].map { |name| File.join(File.realpath(tmpdir), name).tap { |path| File.write(path, "") } }
+
+    assert_nil cli.parse.files
+    Dir.chdir(tmpdir) { assert_equal [a, b], cli("--file", "a.rb", "--file", b, "--file", a).parse.files }
+    assert_equal 2, cli("--file", File.join(tmpdir, "c.rb")).run
+    assert_equal "duel: invalid argument: --file #{File.join(tmpdir, "c.rb")} (no such file)\n", @err.string
+  end
+
   def test_out_err_and_env_by_default
     out, = capture_io { assert_equal 0, Duel::CLI.new(["--version"]).run }
 
@@ -115,6 +125,8 @@ class CLITest < DuelTest
                                            release tag), or a directory, already built
               --candidate DIR              Candidate: a directory, already built (default: this tree)
               --filter REGEXP              Only benchmarks whose names match
+              --file PATH                  Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is
+                                           measured whole. Give it again for each other file
               --jobs N                     Benchmarks measured at once (default: c.jobs, or one for every #{Duel::CPUS_PER_LANE} CPUs, as many as fit)
               --processes N                Worker processes per version (default: c.processes, or #{Duel::PROCESSES}, as many as fit in memory)
               --timeout SECONDS            Most a worker may take to load or answer (default: c.timeout, or #{Duel::TIMEOUT.round})

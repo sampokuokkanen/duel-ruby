@@ -24,7 +24,8 @@ module Duel
     # Ruby does with nothing to do. +dir+ is for its socket, and it's
     # started within +timeout+ seconds.
     def self.duels(version, dir, timeout:)
-      env = version.with_options
+      # (With none of the files that the run is given: see GivenFiles.)
+      env = version.with_options.except(FILES)
       empty = File.join(dir, "empty")
       FileUtils.mkdir_p(empty)
       worker = WorkerProcess.new("#{version.label}-0", empty, empty, dir, config_path: nil, env:, timeout:, ruby: version.ruby, engine: version.engine,

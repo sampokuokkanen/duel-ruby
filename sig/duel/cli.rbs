@@ -89,6 +89,9 @@ module Duel
     # +source+ as a Regexp, or an option's invalid argument.
     def self.regexp: (String source) -> Regexp
 
+    # The file at +path+, by its whole path, or an option's invalid argument.
+    def self.file: (String path) -> String
+
     # Whether the workflow comments on a pull request: "post", "change"
     # or "none".
     def self.comment: (Config::comment mode, String status) -> String

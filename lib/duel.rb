@@ -142,6 +142,11 @@ module Duel
   # @api private
   RUNTIME = "DUEL_RUNTIME"
 
+  # The variable that tells a worker the files it's to load, where the run
+  # is given some (see GivenFiles).
+  # @api private
+  FILES = "DUEL_FILES"
+
   # Set for a worker that's to go on without the files of benchmarks that
   # it can't load (see RuntimeComparison), where any other fails.
   # @api private

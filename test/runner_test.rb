@@ -20,6 +20,26 @@ class RunnerTest < DuelTest
     [results, out.gsub(/^(\d+ benchmarks? in )\d+s: /) { "#{Regexp.last_match(1)}0s: " }, runner]
   end
 
+  # Told of the files it's given, each worker loads those alone, and it's
+  # said, once, which is a script.
+  def test_files_its_given
+    with_fake_workers do |workers|
+      workers.benchmark("a") { |_, n, _| {"timed" => {"cpu" => n * 100_000}, "counted" => {}, "heap" => 0} }
+      FileUtils.mkdir_p(candidate)
+      script = File.join(candidate, "s.rb")
+      File.write(script, "1")
+      _, out, = run_duel(workers, files: [script])
+
+      assert_equal ["duel: s.rb defines no benchmark, so it's measured whole, in processes of its own, with the time its Ruby takes to start\n"],
+        out.lines.grep(/whole/)
+      assert_equal ["script:#{script}"], workers.made.map { |made| made.last.fetch(:env)["DUEL_FILES"] }.uniq
+      workers.made.clear
+      run_duel(workers)
+
+      assert(workers.made.none? { |made| made.last.fetch(:env).key?("DUEL_FILES") })
+    end
+  end
+
   def line(name, n, measures, mark: " ") = format("%s %-48s %5.1fs n=%-6d %s", mark, name, 0.0, n, measures)
 
   # A count an iteration: to four figures, or from 9999.5 (where those

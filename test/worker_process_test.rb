@@ -182,34 +182,52 @@ class WorkerProcessTest < DuelTest
     assert_nil stub(Duel::Native::Memory, :reader, ->(_) {}) { worker_process }.resident, "where it can't be told"
   end
 
+  # Has +worker+ wait for its replies by a clock of its own: each of the
+  # first +times+ it waits, nothing has come once its time is up. Returns
+  # the seconds it waits, as it does.
+  def waiting(worker, times)
+    clock = 100.0
+    waits = []
+    worker.define_singleton_method(:monotonic) { clock }
+    worker.instance_variable_get(:@socket).define_singleton_method(:wait_readable) do |seconds|
+      next super(10) if waits.size == times
+
+      waits << seconds
+      clock += seconds
+      nil
+    end
+    waits
+  end
+
   # The block is called as it waits, every LOOK seconds, not for a reply
   # that's there by then.
   def test_looking_as_it_waits
-    worker = worker_process(timeout: 3.0) { |request| sleep(request.fetch("name").to_f) && {"ok" => true} }
+    worker = worker_process(timeout: 10.0) { {"ok" => true} }
+    waits = waiting(worker, 2)
     looks = 0
-    with_constants(Duel::WorkerProcess, LOOK: 0.2) do
-      assert_equal({"ok" => true}, worker.request("sample", "0.5") { looks += 1 })
-      assert_equal 2, looks
-      worker.request("sample", "0") { looks += 1 }
 
-      assert_equal 2, looks
-      assert_equal({"ok" => true}, worker.request("sample", "0.3"), "with no block")
-    end
-    error = assert_raises(RuntimeError) { with_constants(Duel::WorkerProcess, LOOK: 0.05) { worker.request("sample", "1") { raise "enough" } } }
+    assert_equal({"ok" => true}, worker.request("sample", "a") { looks += 1 })
+    assert_equal [2, [1.0, 1.0]], [looks, waits]
+    worker.request("sample", "a") { looks += 1 }
 
-    assert_equal "enough", error.message
+    assert_equal 2, looks
+    waits.clear
+
+    assert_equal({"ok" => true}, worker.request("sample", "a"), "with no block")
+    waits.clear
+
+    assert_equal "enough", assert_raises(RuntimeError) { worker.request("sample", "a") { raise "enough" } }.message
   end
 
   # However often it looks, it waits its timeout, and no longer.
   def test_hung_as_it_looks
-    worker = worker_process(timeout: 0.3) { sleep }
+    worker = worker_process(timeout: 2.5) { sleep }
+    waits = waiting(worker, 9)
     looks = 0
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    error = with_constants(Duel::WorkerProcess, LOOK: 0.1) { assert_raises(Duel::Failed) { worker.request("sample", "a") { looks += 1 } } }
+    error = assert_raises(Duel::Failed) { worker.request("sample", "a") { looks += 1 } }
 
-    assert_equal "head-1 worker didn't answer within 0.3s (killed: a benchmark that hangs?)", error.message
-    assert_includes 1..3, looks
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+    assert_equal "head-1 worker didn't answer within 2.5s (killed: a benchmark that hangs?)", error.message
+    assert_equal [2, [1.0, 1.0, 0.5]], [looks, waits]
   end
 
   # A timeout shorter than LOOK, too.

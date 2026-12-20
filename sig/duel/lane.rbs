@@ -201,6 +201,9 @@ module Duel
     # Samples a worker until it's steady, or it's +warm_until+.
     def steady: (WorkerProcess worker, String name, Integer n, Float warm_until) -> void
 
+    # Takes windows until they're steady, and says whether they got there.
+    def settle: () { () -> Metric::value? } -> bool
+
     # STEADY seconds of a worker's samples' CPU time, and when they ended.
     def window: (WorkerProcess worker, String name, Integer n, Float warm_until) -> [Array[Metric::value], Float]
 

@@ -109,11 +109,12 @@ module Duel
   # an option set. +by_engine+ names those of +jobs+, +processes+ and
   # +timeout+ that nothing set, so that they're to be the defaults of the
   # Rubies the versions run on (see EngineDefaults). +runtime+ is the
-  # Runtime they run on (--runtime), or nil. +confirm_gap+ is Runner::CONFIRM_GAP, but in Duel's
+  # Runtime they run on (--runtime), or nil. +cold+ is whether `duel
+  # runtimes` measures how they warm up too (--cold). +confirm_gap+ is Runner::CONFIRM_GAP, but in Duel's
   # own tests, which needn't wait.
   Settings = Struct.new(:base, :base_dir, :candidate_dir, :filter, :jobs, :processes, :limit, :confidence, :warm, :force,
     :config_path, :timeout, :ruby, :pushed, :target, :time_limit, :accepted, :repository, :fit, :confirm_gap,
-    :target_commit, :by_engine, :runtime, :memory_limit) do
+    :target_commit, :by_engine, :runtime, :memory_limit, :cold) do
     # @type self: singleton(Settings)
     def self.defaults = new(filter: //, jobs: 1, processes: PROCESSES, limit: 1.02, confidence: 0.99, warm: nil, force: false,
       timeout: TIMEOUT, time_limit: TIME_LIMIT, fit: [], confirm_gap: Runner::CONFIRM_GAP, by_engine: [])

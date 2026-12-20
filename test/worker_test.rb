@@ -974,6 +974,42 @@ class WorkerRequestsTest < DuelTest
     assert_equal [[false, true]], ran.map { |_, *how| how }.uniq
   end
 
+  # From the benchmark's first iteration on, with its once blocks in each
+  # of the first lap's, untimed.
+  def test_laps
+    ran = []
+    duel("lapped", cases: {"one" => 1, "two" => 2}) do |input|
+      once { ran << :once }
+      ran << input
+    end
+    w = Duel::Worker.new
+    w.handle("op" => "setup", "name" => "lapped", "trial" => false)
+    clock = 10.0
+    w.define_singleton_method(:monotonic) { clock += 0.25 }
+    taken = [5, 6, 7, 8, 9, 10].each
+    reply = stub(Duel::Lap, :new, -> { Duel::Lap.allocate.tap { |lap| lap.define_singleton_method(:taken) { super() && taken.next } } }) do
+      w.handle("op" => "laps", "name" => "lapped", "n" => 2, "seconds" => 0.5)
+    end
+
+    assert_equal({"laps" => [11, 15, 19]}, reply)
+    assert_equal [:once, 1, :once, 1, 2, 2] + ([1, 1, 2, 2] * 2), ran
+  end
+
+  def test_laps_without_cases
+    ran = 0
+    duel("plain") { ran += 1 }
+    w = Duel::Worker.new
+    w.handle("op" => "setup", "name" => "plain", "trial" => false)
+    laps = w.handle("op" => "laps", "name" => "plain", "n" => 5, "seconds" => -1.0).fetch("laps")
+
+    assert_equal [1, 5], [laps.size, ran], "one at least"
+    assert_operator laps.first, :>, 0
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    w.handle("op" => "laps", "name" => "plain", "n" => 5, "seconds" => 0.02)
+
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :>=, 0.02
+  end
+
   def test_stretch_without_cases
     ran = 0
     duel("plain") { ran += 1 }

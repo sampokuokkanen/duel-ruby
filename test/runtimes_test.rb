@@ -361,6 +361,54 @@ class RuntimesTest < DuelTest
     end
   end
 
+  # How each warms up, where --cold asks.
+  def test_cold
+    with_fake_workers do |workers|
+      timed(workers, "a", 0.5)
+      timed(workers, "b", 2)
+      timed(workers, "c", 2)
+      workers.laps.update("baseline" => [[4_000_000] * 300], "candidate" => [([9_000_000] * 10) + ([2_000_000] * 300)])
+      workers.fail("head-11", "laps", "c", error: Duel::Failed.new("head-11: it crashed"))
+      _, out, json, markdown = runtimes("interpreter", "plain", "--cold")
+
+      assert_operator out, :end_with?, <<~OUT
+
+        Warm-up, in new processes:
+          benchmark  runtime      steady after  until then    ahead of interpreter after
+          a          interpreter  at once
+          a          plain        72.0ms        4.50x slower  140.0ms
+          b          interpreter  at once
+          b          plain        72.0ms        4.50x slower  not faster
+          c          interpreter  at once
+          c          plain        not measured
+      OUT
+      assert_includes out, "\nthe warm-up of c on plain wasn't measured: it crashed\n"
+      assert_includes markdown, "| 2.00x slower |\n| geometric mean | 1.26x slower |\n\nWarm-up, in new processes:\n\n" \
+        "| benchmark | runtime | steady after | until then | ahead of interpreter after |\n| --- | --- | --- | --- | --- |\n" \
+        "| `a` | interpreter | at once |  |  |\n| `a` | plain | 72.0ms | 4.50x slower | 140.0ms |\n"
+      assert_includes markdown, "\n- the warm-up of c, on plain, wasn't measured: it crashed\n"
+      first = {"steady" => true, "seconds" => 0.0, "slowdown" => nil, "ahead_after" => nil, "error" => nil}
+      plain = {**first, "seconds" => 0.072, "slowdown" => 4.5}
+
+      assert_equal [["a", first, {**plain, "ahead_after" => 0.14}], ["b", first, plain],
+        ["c", first, {"steady" => nil, "seconds" => nil, "slowdown" => nil, "ahead_after" => nil, "error" => "head-11: it crashed"}]],
+        json.fetch("warm_up").map { |each| [each.fetch("name"), *each.fetch("runtimes").fetch_values("interpreter", "plain")] }
+      assert_empty runtimes("interpreter", "plain")[2].fetch("warm_up")
+    end
+  end
+
+  def test_what_a_warm_up_says
+    with_fake_workers do |workers|
+      timed(workers, "a", 2)
+      cells = ->(*summary) { report(ran(%i[first other])).send(:warm_up_cells, Duel::WarmUp::Summary.new(*summary), "candidate") }
+
+      assert_equal ["not in 10.0s", "", "too close to call"], cells.call(10.0, false, nil, true, nil)
+      assert_equal ["1.0s", "as fast", "at once"], cells.call(1.0, true, 1.001, true, 0.0)
+      assert_equal ["999.0ms", "2.00x slower", "not faster"], cells.call(0.999, true, 2.0, false, nil)
+      assert_equal ["not measured", "", ""], report(ran(%i[first other])).send(:warm_up_cells, nil, "candidate")
+    end
+  end
+
   # After the table of CPU time, where there's one, and a runtime that the
   # benchmark isn't defined on has none.
   def test_memory_of_three
@@ -549,6 +597,7 @@ class RuntimesTest < DuelTest
         json.values_at("kind", "status", "message", "root", "baseline", "runtimes")
       assert_equal [0, %w[kind root baseline runtimes]], [json.fetch("exit"), json.keys & %w[kind root baseline runtimes]]
       assert_equal [[], [], [], {}], json.values_at("runtimes", "pairs", "memory", "not_compared")
+      assert_empty json.fetch("warm_up")
       assert_empty json.fetch("pairs")
       assert_equal "### ⬜ Duel: nothing to compare\n", markdown.lines.first
       timed(workers, "a", 2)
@@ -597,6 +646,8 @@ class RuntimesTest < DuelTest
     help = Duel::Command::Runtimes.new([]).send(:parser, Duel::Settings.defaults).help
 
     assert_operator help, :start_with?, "Usage: duel runtimes [options] [RUNTIME...]\n"
+    assert_match(/^ +--cold +Measure how/, help)
+    assert_includes help, "--memory-limit"
   end
 
   # A run on runtimes of those names (or those it's given), that ran.

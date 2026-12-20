@@ -60,6 +60,9 @@ module Duel
       # The memory each version's JIT has for its code.
       attr_reader code: Hash[String, Integer]
 
+      # How long each lap takes as a new worker warms up, by version, window by window.
+      attr_reader laps: Hash[String, Array[Array[Integer]]]
+
       def initialize: () -> void
 
       # A benchmark, whose measures are the block's, or by default CPU
@@ -97,6 +100,9 @@ module Duel
       # The next fresh worker's peak memory, of a version's.
       def next_peak: (String side) -> Integer?
 
+      # The next window of a worker's laps.
+      def next_laps: (Worker worker) -> Array[Integer]
+
       public
 
       # A worker process, faked.
@@ -123,6 +129,11 @@ module Duel
         def jit: () -> String?
 
         def request: (String op, String? name, **untyped args) -> untyped
+
+        @window: Integer?
+
+        # How many windows of laps it has been asked for before.
+        def window: () -> Integer
 
         def resident: () -> Integer?
 

@@ -634,19 +634,23 @@ module Duel
     # Samples +worker+ (+n+ iterations each), STEADY seconds at a time,
     # until it's steady, or it's +warm_until+.
     def steady(worker, name, n, warm_until)
-      window, now = window(worker, name, n, warm_until)
-      return if now > warm_until
+      settle do
+        window, now = window(worker, name, n, warm_until)
+        Stats.median(window) unless now > warm_until
+      end
+    end
 
-      fastest = Stats.median(window)
+    # Takes windows until they're steady: the block takes one, and returns
+    # its samples' median, or nil once it's out of time. Returns whether
+    # they got steady.
+    def settle
+      fastest = yield or return false
       calm = 0
       loop do
-        window, now = window(worker, name, n, warm_until)
-        return if now > warm_until
-
-        median = Stats.median(window)
+        median = yield or return false
         if median > fastest * (1 - STEADY_GAIN)
           calm += 1
-          return if calm == STEADY_WINDOWS
+          return true if calm == STEADY_WINDOWS
         else
           calm = 0
           fastest = median

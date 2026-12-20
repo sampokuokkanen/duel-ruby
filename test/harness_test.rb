@@ -13,6 +13,7 @@ class HarnessTest < DuelTest
   cover "Duel::Context*"
   cover "Duel::Sample*"
   cover "Duel::MemorySample*"
+  cover "Duel::Lap*"
   cover "Duel::Trial*"
   cover "Duel::ProfileSample*"
   cover "Duel::Hooked*"
@@ -77,7 +78,7 @@ class HarnessTest < DuelTest
   # A helper named as the worker's own methods are (as Context's were,
   # which hid it) is the benchmark's to call.
   def test_helpers_named_as_the_workers_own_methods
-    names = %i[run trial prepare finish definition run_memory iteration hooks given leak]
+    names = %i[run trial prepare finish definition run_untried iteration hooks given leak]
     seen = []
     helpers(names) do
       Duel::Harness.new(definition { seen.concat(names.map { |name| send(name) }) }).trial
@@ -451,9 +452,53 @@ class HarnessTest < DuelTest
     assert_equal 2, ticks(harness, 2)
     assert_equal [:config, [:file, :mine, false], :iteration, :config, [:file, :mine, false], :iteration, :iteration], log
     memory = Duel::MemorySample.new
-    stub(Duel::Native::Memory, :used, -> { 1 }) { harness.run_memory(1, memory) }
+    stub(Duel::Native::Memory, :used, -> { 1 }) { harness.run_untried(1, memory) }
 
     assert_equal [:config, [:file, :mine, false], :iteration], log.last(3), "a peak memory sample's too"
+  end
+
+  # A lap is as long as what isn't paused in it, by the clock, which the
+  # benchmark (+body+) and its hooks move on.
+  def lap(clock, **hooks, &body)
+    made = Duel::Lap.new
+    stub(Process, :clock_gettime, ->(*) { clock.fetch(0) }) { Duel::Harness.new(definition(**hooks, &body)).run_untried(3, made) }
+    made.taken
+  end
+
+  def test_a_lap
+    clock = [100]
+
+    assert_equal 15, lap(clock) { clock[0] += 5 }
+    assert_equal 21, lap(clock) { (clock[0] += 5) && untimed { clock[0] += 100 } && (clock[0] += 2) }, "not what's untimed"
+    assert_equal 15, lap(clock) { once { clock[0] += 100 } && (clock[0] += 5) }
+    around = lambda do |iteration|
+      clock[0] += 50
+      iteration.call
+      clock[0] += 70
+    end
+
+    assert_equal 15, lap(clock, around_iteration: around) { clock[0] += 5 }
+  end
+
+  # It's in nanoseconds, and goes on as it was after what fails.
+  def test_a_laps_clock
+    asked = []
+    lap = Duel::Lap.new
+    stub(Process, :clock_gettime, ->(*args) { (asked << args) && (asked.size * 10) }) do
+      lap.start
+      assert_raises(RuntimeError) { lap.pause { raise "oops" } }
+      lap.stop
+
+      assert_equal 20, lap.taken
+      lap.start
+      lap.stop
+
+      assert_equal 10, lap.taken, "started again"
+      assert_raises(RuntimeError) { lap.unpause { raise "oops" } }
+      assert_equal [:done] * 3, [lap.pause { :done }, lap.between { :done }, lap.unpause { :done }]
+    end
+
+    assert_equal [[Process::CLOCK_MONOTONIC, :nanosecond]], asked.uniq
   end
 
   # In an around_iteration hook, what the iteration leaves resident
@@ -467,7 +512,7 @@ class HarnessTest < DuelTest
     end
     harness = Duel::Harness.new(definition(around_iteration: around) { (level += 5) && sleep(0.005) })
     sample = Duel::MemorySample.new
-    stub(Duel::Native::Memory, :used, -> { level }) { stub(GC, :start, ->(**) {}) { harness.run_memory(3, sample) } }
+    stub(Duel::Native::Memory, :used, -> { level }) { stub(GC, :start, ->(**) {}) { harness.run_untried(3, sample) } }
 
     assert_equal 15, sample.peak, "5 an iteration"
   end

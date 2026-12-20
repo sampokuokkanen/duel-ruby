@@ -1,0 +1,49 @@
+module Duel
+  # How a benchmark warmed up in a new process on one runtime.
+  # @api private
+  class WarmUp < Struct[Array[Integer] | bool]
+    SMOOTH: Integer
+    WITHIN: Float
+    LAST: Integer
+    NS: Float
+
+    # What a runtime's processes say together.
+    class Summary < Struct[Float | bool | nil]
+      attr_reader seconds: Float
+      attr_reader steady: bool
+      attr_reader slowdown: Float?
+      attr_reader faster: bool
+      attr_reader ahead: Float?
+
+      def self.new: (Float seconds, bool steady, Float? slowdown, bool faster, Float? ahead) -> instance
+    end
+
+    @steady_lap: Integer | Float
+    @cold: Integer
+
+    attr_reader laps: Array[Integer]
+    attr_reader steady: bool
+
+    def self.new: (Array[Integer] laps, bool steady) -> instance
+
+    def self.summary: (Array[WarmUp] each, Array[WarmUp] others, faster: bool) -> Summary
+
+    # How long a lap takes once it's warm, in nanoseconds.
+    def steady_lap: () -> (Integer | Float)
+
+    # How long it ran, in seconds.
+    def taken: () -> Float
+
+    # How many laps it took to get warm.
+    def cold: () -> Integer
+
+    # How long that was, in seconds.
+    def seconds: () -> Float
+
+    # How many times slower it was until then.
+    def slowdown: () -> Float?
+
+    # How long it runs until it's ahead of +other+, in seconds.
+    def ahead_of: (WarmUp other) -> Float?
+  end
+end

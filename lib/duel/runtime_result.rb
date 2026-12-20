@@ -2,6 +2,7 @@
 
 require_relative "footprint"
 require_relative "result"
+require_relative "warm_up"
 
 module Duel
   # What a run on two or more runtimes found of one benchmark (see
@@ -33,12 +34,27 @@ module Duel
     # {side => its process's Footprint}, where that can be told.
     attr_reader :footprints
 
+    # {side => a WarmUp of each of its new processes}, where --cold asks
+    # for them, and {side => why they couldn't be measured}.
+    attr_reader :warm_ups, :cold_errors
+
     def initialize(name, broken: nil)
       super(name)
       @broken = broken
       @pairs = {}
       @failures = {}
       @footprints = {}
+      @warm_ups = {}
+      @cold_errors = {}
+    end
+
+    # How the runtime of +side+ warmed up, next to the first (a
+    # WarmUp::Summary), or nil where that wasn't measured.
+    def warm_up(side)
+      each = warm_ups[side]
+      return if each.nil? || cold_errors.key?(side)
+
+      WarmUp.summary(each, warm_ups.fetch("baseline", []), faster: pairs.dig(["baseline", side], "verdict") == "faster")
     end
 
     # Why it failed, anywhere: then its lane's workers may be gone (see

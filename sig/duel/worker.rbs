@@ -19,7 +19,8 @@ module Duel
     type error = { "error" => String, "backtrace" => Array[String] }
 
     type stretched = { "code" => Integer? }
-    type reply = ok | sampled | memory | stretched | Profile::profile | error
+    type lapped = { "laps" => Array[Integer] }
+    type reply = ok | sampled | memory | lapped | stretched | Profile::profile | error
 
     BUILT_IN: Array[singleton(Metric)]
 
@@ -121,6 +122,11 @@ module Duel
     def sampled: (Harness harness, Integer n, bool count, Integer runs) -> sampled
 
     def memory: (String name, Integer n) -> memory
+
+    # Laps of +n+ iterations for some +seconds+, and how long each took.
+    def laps: (String name, Integer n, Float seconds) -> lapped
+
+    def monotonic: () -> Float
 
     # Runs +n+ iterations +runs+ times, measuring nothing.
     def stretch: (String name, Integer n, Integer runs) -> stretched

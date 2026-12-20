@@ -118,7 +118,7 @@ module Duel
 
     # Runs one sample for its peak memory (its once blocks too, if there
     # was no trial).
-    def run_memory: (Integer n, MemorySample sample) -> void
+    def run_untried: (Integer n, MemorySample | Lap sample) -> void
 
     # Runs one sample of +n+ iterations, measured by +sample+.
     def run: (Integer n, _Sample sample) -> void
@@ -322,6 +322,29 @@ module Duel
 
   # A stretch of a benchmark run for its peak memory.
   # @api private
+  class Lap
+    @started: Integer
+    @taken: Integer
+
+    attr_reader taken: Integer
+
+    def start: () -> void
+
+    def stop: () -> Integer
+
+    def pause: [T] () { () -> T } -> T
+
+    def between: [T] () { () -> T } -> T
+
+    def unpause: [T] () { () -> T } -> T
+
+    private
+
+    def go: () -> Integer
+
+    def now: () -> Integer
+  end
+
   class MemorySample
     # Resident memory where it started, plus what paused blocks left.
     @base: Integer

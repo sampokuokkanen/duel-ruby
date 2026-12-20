@@ -43,6 +43,14 @@ module Duel
     # A new worker's, once it has run a benchmark.
     def footprint: (String side, String name, Integer n, Integer runs) -> Footprint
 
+    COLD: Integer
+
+    # How a benchmark warms up on each runtime.
+    def warm_up: (String name, RuntimeResult result) -> void
+
+    # A new worker's WarmUp.
+    def cold: (String side, String name, Integer n) -> WarmUp
+
     # What Duel itself takes in a worker of a side.
     def duels: (String side) -> Integer
 

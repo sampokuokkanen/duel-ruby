@@ -54,6 +54,11 @@ module Duel
       # version (nil: it doesn't say).
       attr_reader :code
 
+      # How long each lap of a benchmark takes as a new worker warms it up
+      # (see Worker#laps), in nanoseconds, by version, window by window:
+      # each starts again at the first, and stays at the last.
+      attr_reader :laps
+
       def initialize
         @log = []
         @made = []
@@ -77,6 +82,7 @@ module Duel
         @broken = {"baseline" => {}, "candidate" => {}}
         @resident = {}
         @code = {}
+        @laps = {}
       end
 
       # A benchmark (as a worker's hello has it), whose measures are the
@@ -148,6 +154,7 @@ module Duel
           none = {} #: Hash[String, untyped]
           {"timed" => measured.fetch("timed"), "counted" => none, "heap" => 0, "peak" => measured.fetch("peak", 1 << 20)}
         when "memory" then {"peak" => next_peak(worker.side)}
+        when "laps" then {"laps" => next_laps(worker)}
         when "stretch" then {"code" => @code[worker.side]}
         when "profile" then @profiles.fetch(worker.side)
         else {"ok" => true}
@@ -163,6 +170,13 @@ module Duel
       # The next fresh worker's peak memory, of +side+'s (see #peaks).
       # mutant:disable -- the lock is for workers' threads, which a test can't race
       def next_peak(side) = @lock.synchronize { @peaks.fetch(side).shift }
+
+      # The next window of +worker+'s laps (see #laps), or where a test
+      # says none, one lap of an iteration.
+      def next_laps(worker)
+        windows = @laps.fetch(worker.side) { [[per_iteration.fetch(worker.side) { per_iteration.fetch("candidate") }]] }
+        windows.fetch(worker.window) { windows.last }
+      end
 
       public
 
@@ -181,6 +195,9 @@ module Duel
           named = label.partition("-").first
           Side::LABELS.invert.fetch(named) { "runtime #{named.delete_prefix("rt").delete_prefix("0")}" }
         end
+
+        # How many windows of laps it has been asked for before.
+        def window = @window = (@window || -1) + 1
 
         def benchmarks = @workers.benchmarks(side)
 

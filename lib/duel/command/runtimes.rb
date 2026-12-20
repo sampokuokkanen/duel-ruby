@@ -21,7 +21,7 @@ module Duel
         "that .duel.rb names (c.runtime), or a Ruby's version or path, with + and a JIT if it's to run with one:\n" \
         "ruby-4.0.1+zjit, or +zjit for this Ruby. Without any, it's every one that .duel.rb names, and with one, it's\n" \
         "compared with this Ruby. It leaves out, and lists, what one of two can't run. It fails if a\n" \
-        "benchmark works on neither, or none can be compared. Its options are duel's, but --base, --force, --ruby\n" \
+        "benchmark works on neither, or none can be compared. Its options are --cold and duel's, but --base, --force, --ruby\n" \
         "and --runtime.\n\n"
 
       # The options that are `duel`'s alone, with the setting each sets.
@@ -52,6 +52,12 @@ module Duel
       def left_out_variables = %w[DUEL_BASE DUEL_FORCE DUEL_RUBY DUEL_RUNTIME]
 
       def usage = USAGE
+
+      def parser(settings)
+        super.tap do |o|
+          o.on("--cold", "Measure how each benchmark warms up too, in new processes") { settings.cold = true }
+        end
+      end
 
       def perform(config, settings)
         run = RuntimeRun.new(config, settings, runtimes(config), out:)

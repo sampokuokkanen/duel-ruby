@@ -16,7 +16,14 @@ module Duel
       none = [] #: Array[JSONReport::value]
       failed = {} #: Hash[String, String]
       Report.head(status, exit, settings, message:, kind: "runtimes").merge("root" => nil, "baseline" => nil, "runtimes" => none, "pairs" => none,
-        "memory" => none, "not_compared" => failed)
+        "memory" => none, "warm_up" => none, "not_compared" => failed)
+    end
+
+    # +seconds+, to read: in milliseconds where it's less than one.
+    def self.time(seconds)
+      return "at once" if seconds.zero?
+
+      (seconds < 1) ? format("%.1fms", seconds * 1000) : format("%.1fs", seconds)
     end
 
     # +run+ is a RuntimeRun that ran, and +exit+ its status.
@@ -29,14 +36,18 @@ module Duel
     # What the memory's table is of.
     MEMORY = "Memory, once each has done the same work:"
 
+    # And the warm-up's.
+    COLD = "Warm-up, in new processes:"
+
     # The tables: of CPU time, a column for each comparison, where there's
-    # more than one (one's own lines say it all), and of memory, where
-    # that was measured.
+    # more than one (one's own lines say it all), and of memory and of
+    # warming up, where those were measured.
     def text
       head, rows, mean = table
       time = aligned("CPU time, next to #{@run.first.name}'s:", [head, *rows, mean]) if @run.runtimes.size > 2
       memory = aligned(MEMORY, weights) if weighed.any?
-      [time, memory].join
+      cold = aligned(COLD, warm_ups) if warmed.any?
+      [time, memory, cold].join
     end
 
     def markdown
@@ -47,6 +58,7 @@ module Duel
       head, rows, mean = table
       ["### #{mark} Duel: #{Report.escape(heading)}", "CPU time, next to #{Report.code(@run.first.name)}'s:",
         piped(head, rows, mean), *([MEMORY, piped(weights.first, weights.drop(1))] if weighed.any?),
+        *([COLD, piped(warm_ups.first, warm_ups.drop(1))] if warmed.any?),
         (@run.described.map { |name, ruby| "- #{Report.code(name)}: #{Report.code(ruby)}" } + notes.map { |note| "- #{Report.escape(note)}" }).join("\n")].join("\n\n") + "\n"
     end
 
@@ -60,6 +72,7 @@ module Duel
         end,
         "pairs" => @run.others.map { |comparison| {"baseline" => comparison.baseline.name, "name" => comparison.candidate.name, **compared(comparison)} },
         "memory" => weighed.map { |result| {"name" => result.name, "runtimes" => result.footprints.to_h { |side, footprint| [@run.runtimes.fetch(side).name, weight(footprint)] }} },
+        "warm_up" => warmed.map { |result| {"name" => result.name, "runtimes" => result.warm_ups.to_h { |side, _| [@run.runtimes.fetch(side).name, warm_up(result, side)] }} },
         "not_compared" => @run.left_out
       )
     end
@@ -98,6 +111,39 @@ module Duel
 
     def weight(footprint) = {"resident" => footprint.resident, "jit_code" => footprint.code, "unit" => "B", "error" => footprint.error}
 
+    # The results of the benchmarks whose warm-ups were measured.
+    def warmed = @run.results.select { |result| result.warm_ups.any? }
+
+    # The warm-ups' table: its head, and a row for each benchmark on each
+    # runtime.
+    def warm_ups
+      first = @run.first.name
+      rows = warmed.flat_map do |result|
+        @run.runtimes.map { |side, runtime| [result.name, runtime.name, *warm_up_cells(result.warm_up(side), side)] }
+      end
+      [["benchmark", "runtime", "steady after", "until then", "ahead of #{first} after"], *rows]
+    end
+
+    # What +summary+, the warm-up of +side+'s, says.
+    def warm_up_cells(summary, side)
+      return ["not measured", "", ""] unless summary
+
+      slowdown = summary.slowdown
+      [summary.steady ? RuntimeReport.time(summary.seconds) : "not in #{RuntimeReport.time(summary.seconds)}",
+        slowdown ? RuntimeComparison.speed(slowdown) : "", (side == "baseline") ? "" : ahead_cell(summary)]
+    end
+
+    def ahead_cell(summary)
+      return "not faster" unless summary.faster
+
+      summary.ahead&.then { |ahead| RuntimeReport.time(ahead) } || "too close to call"
+    end
+
+    def warm_up(result, side)
+      summary = result.warm_up(side)
+      {"steady" => summary&.steady, "seconds" => summary&.seconds, "slowdown" => summary&.slowdown, "ahead_after" => summary&.ahead, "error" => result.cold_errors[side]}
+    end
+
     # A runtime, by its side.
     def runtime(side)
       runtime = @run.runtimes.fetch(side)
@@ -118,7 +164,7 @@ module Duel
         @run.unloaded.flat_map { |runtime, files| files.map { |file, why| "#{file}, which can't load on #{runtime}: #{why}" } } +
         @run.undefined.flat_map { |runtime, missing| missing.map { |benchmark| "#{benchmark}, which isn't defined on #{runtime}" } } +
         @run.failed.map { |name, runtime, error, _| "#{name}#{", on #{runtime}" if runtime}: #{RuntimeComparison.why(error)}" } +
-        @run.unweighed.map { |name, runtime, error| "the memory of #{name}, on #{runtime}, wasn't measured: #{RuntimeComparison.why(error)}" } +
+        @run.untold.map { |what, name, runtime, error| "the #{what} of #{name}, on #{runtime}, wasn't measured: #{RuntimeComparison.why(error)}" } +
         [@run.cut_short_note].compact + @run.left_out.map { |name, why| "#{name} wasn't compared: #{why.partition("\n").first}" }
     end
 

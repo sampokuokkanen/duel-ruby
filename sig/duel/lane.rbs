@@ -144,7 +144,7 @@ module Duel
     # Each version's first worker, by version.
     def firsts: () -> Hash[String, WorkerProcess]
 
-    def spawn: (String side, Integer index, ?gc: Config::gc) -> WorkerProcess
+    def spawn: (String side, Integer index, ?gc: Config::gc?) -> WorkerProcess
 
     # Copies each native extension in +root+'s lib/ to +dir+, returning
     # +dir+, or nil where there's none.
@@ -302,7 +302,7 @@ module Duel
 
     def peak_memory: (String name, Integer n, Result result) -> void
 
-    def fresh: [T] (String side) { (WorkerProcess worker) -> T } -> T
+    def fresh: [T] (String side, ?gc: Config::gc?) { (WorkerProcess worker) -> T } -> T
 
     def monotonic: () -> Float
 

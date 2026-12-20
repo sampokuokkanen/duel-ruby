@@ -120,9 +120,9 @@ module Duel
       # collector in place of the serial one where +gc+ (Config#gc) is
       # :off, and the option that unlocks it before every other. JRUBY_OPTS
       # that choose another collector then fail: the JVM won't start with
-      # two.
+      # two. With no +gc+, it starts as it would without Duel.
       def worker_environment(env, engine, inherited = ENV["JRUBY_OPTS"], gc:)
-        return env unless engine == "jruby"
+        return env unless gc && engine == "jruby"
 
         options = env.fetch("JRUBY_OPTS") { inherited }.to_s.split
         collector = options.grep(GARBAGE_COLLECTOR)

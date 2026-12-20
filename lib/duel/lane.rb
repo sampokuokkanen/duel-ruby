@@ -1101,13 +1101,14 @@ module Duel
     # c.gc: what it's for is a benchmark's peak memory (see #peak_memory),
     # which a JRuby worker that never collects (c.gc = :off) would take
     # for every byte the benchmark allocated, as the collection it asks
-    # for first (see Native::Memory.collect) would do nothing.
-    def fresh(side)
+    # for first (see Native::Memory.collect) would do nothing. (Unless
+    # +gc+ is nil: then its Ruby starts as it would without Duel.)
+    def fresh(side, gc: :between_samples)
       # @type var workers: Integer
       # @type var resources: Integer
       workers = @workers.size
       resources = @resources.size
-      worker = spawn(side, @workers.size, gc: :between_samples)
+      worker = spawn(side, @workers.size, gc:)
       yield worker
     ensure
       @workers.pop(@workers.size - workers).each(&:stop)

@@ -324,6 +324,11 @@ class RubiesTest < DuelTest
       error.message
   end
 
+  # As it would start without Duel.
+  def test_worker_environment_with_nothing_of_duels
+    assert_equal({"E" => "1"}, Duel::Rubies.worker_environment({"E" => "1"}, "jruby", "-J-Xmx1g", gc: nil))
+  end
+
   def test_worker_environment
     env = {"E" => "1"}
 

@@ -47,7 +47,7 @@ module Duel
 
     # What a worker on +engine+ starts with: +env+, and on JRuby, the
     # JVM's options for a worker.
-    def self.worker_environment: (Hash[String, String?] env, String engine, ?String? inherited, gc: Config::gc) -> Hash[String, String?]
+    def self.worker_environment: (Hash[String, String?] env, String engine, ?String? inherited, gc: Config::gc?) -> Hash[String, String?]
 
     # The same, but one that can't say fails.
     def self.engine!: (String ruby, Hash[String, String?] env) -> String

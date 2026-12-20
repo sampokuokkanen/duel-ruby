@@ -103,6 +103,26 @@ class RunnerTest < DuelTest
     end
   end
 
+  # So it is of the code it's given, with the files or without.
+  def test_code_its_given
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      script = File.join(tmpdir, "s.rb")
+      File.write(script, "1")
+
+      assert_equal ["code:MQ=="], told(workers, code: ["1"])
+      assert_equal ["script:#{script}\ncode:MQ=="], told(workers, code: ["1"], files: [script])
+      assert_equal [nil], told(workers)
+    end
+  end
+
+  # What a run's workers are told to load.
+  def told(workers, **settings)
+    workers.made.clear
+    run_duel(workers, **settings)
+    workers.made.map { |made| made.last.fetch(:env)["DUEL_FILES"] }.uniq
+  end
+
   # What it would measure, with the file of each, from the project's root.
   # It leaves nothing running, nor its directory.
   def test_list

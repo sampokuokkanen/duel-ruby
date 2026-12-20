@@ -112,7 +112,8 @@ module Duel
   # Rubies the versions run on (see EngineDefaults). +runtime+ is the
   # Runtime they run on (--runtime), or nil. +cold+ is whether `duel
   # runtimes` measures how they warm up too (--cold). +files+ are the paths
-  # of those that the run is given (--file: see GivenFiles), or nil.
+  # of those that the run is given (--file: see GivenFiles), or nil, and
+  # +code+ the code of its benchmarks (-e), or nil.
   # +exclude+ matches the names that the run leaves out, of those that
   # +filter+ does (--exclude), or is nil. +list+ is whether the run is to
   # say what it would measure, and measure nothing (--list).
@@ -120,7 +121,7 @@ module Duel
   # own tests, which needn't wait.
   Settings = Struct.new(:base, :base_dir, :candidate_dir, :filter, :jobs, :processes, :limit, :confidence, :warm, :force,
     :config_path, :timeout, :ruby, :pushed, :target, :time_limit, :accepted, :repository, :fit, :confirm_gap,
-    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files, :exclude, :list) do
+    :target_commit, :by_engine, :runtime, :memory_limit, :cold, :files, :exclude, :list, :code) do
     # @type self: singleton(Settings)
     def self.defaults = new(filter: //, jobs: 1, processes: PROCESSES, limit: 1.02, confidence: 0.99, warm: nil, force: false,
       timeout: TIMEOUT, time_limit: TIME_LIMIT, fit: [], confirm_gap: Runner::CONFIRM_GAP, by_engine: [])
@@ -130,6 +131,10 @@ module Duel
     # The most bytes the run's workers may take at once (--memory-limit, in
     # gigabytes), or nil for what the machine can spare (see MemoryWatch).
     def most_memory = memory_limit&.*(Memory::GIGABYTE)&.floor
+
+    # Whether the run is given what to measure (--file or -e), and so loads
+    # none of the files that its configuration names.
+    def given? = !!(files || code)
 
     # Those of +names+ that the run is to measure: they match --filter, and
     # not --exclude.
@@ -489,9 +494,9 @@ module Duel
     # What tells the workers which files to load, where the run is given
     # some (Settings#files), having said which of them are measured whole.
     def given_files
-      files = @settings.files or return {}
+      return {} unless @settings.given?
 
-      @given_files ||= GivenFiles.environment(files, @config, mode).tap do |environment|
+      @given_files ||= GivenFiles.environment(@settings.files.to_a, @config, mode, code: @settings.code.to_a).tap do |environment|
         GivenFiles.scripts(environment).each do |path|
           out.puts "duel: #{GivenFiles.short(path, @config.root)} defines no benchmark, so it's measured whole, in processes of its own, with the time its Ruby takes to start"
         end

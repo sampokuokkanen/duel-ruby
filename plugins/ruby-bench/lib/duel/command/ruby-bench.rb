@@ -27,13 +27,14 @@ module Duel
         "Compares each RUNTIME with the first on ruby-bench (#{Duel::RubyBench::Suite::URL}): those of its benchmarks\n" \
         "that need no gems. A RUNTIME is as for `duel runtimes`: one that .duel.rb names, or a Ruby's version or path,\n" \
         "with + and a JIT if it's to run with one. Its options are --micro, --revision and those of `duel runtimes`, but\n" \
-        "--candidate and --file.\n\n"
+        "--candidate, --file and -e.\n\n"
 
       private
 
       def settle(settings)
         raise OptionParser::InvalidOption, "--candidate (duel ruby-bench runs ruby-bench's code)" if settings.candidate_dir
         raise OptionParser::InvalidOption, "--file (duel ruby-bench brings its own benchmarks: --filter picks among them)" if settings.files
+        raise OptionParser::InvalidOption, "-e (duel ruby-bench brings its own benchmarks: --filter picks among them)" if settings.code
 
         super
       end

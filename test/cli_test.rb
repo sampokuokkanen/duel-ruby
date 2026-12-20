@@ -89,6 +89,14 @@ class CLITest < DuelTest
     assert_equal "duel: invalid option: --markdown, --json (--list measures nothing to report)\n", @err.string
   end
 
+  # Each piece of code, once.
+  def test_code
+    assert_nil cli.parse.code
+    assert_equal ["1 + 1", " x "], cli("-e", "1 + 1", "-e", " x ", "-e", "1 + 1").parse.code
+    assert_equal 2, cli("-e", " \n").run
+    assert_equal "duel: invalid argument: -e give it code\n", @err.string
+  end
+
   # --exclude, as --filter is.
   def test_exclude
     assert_nil cli.parse.exclude
@@ -170,6 +178,8 @@ class CLITest < DuelTest
               --exclude REGEXP             No benchmarks whose names match, though --filter does
               --file PATH                  Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is
                                            measured whole. Give it again for each other file
+          -e CODE                          Only a benchmark of CODE, named for it, not .duel.rb's files. Give it again for each other one,
+                                           and --file too
               --list                       Print the name and file of each benchmark that would be measured, and measure nothing
               --jobs N                     Benchmarks measured at once (default: c.jobs, or one for every #{Duel::CPUS_PER_LANE} CPUs, as many as fit)
               --processes N                Worker processes per version (default: c.processes, or #{Duel::PROCESSES}, as many as fit in memory)

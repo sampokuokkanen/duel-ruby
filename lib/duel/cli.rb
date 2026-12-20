@@ -763,6 +763,11 @@ module Duel
         o.on("--file PATH", "Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is", "measured whole. Give it again for each other file") do |v|
           settings.files = settings.files.to_a | [CLI.file(v)]
         end
+        o.on("-e CODE", "Only a benchmark of CODE, named for it, not .duel.rb's files. Give it again for each other one,", "and --file too") do |v|
+          raise OptionParser::InvalidArgument, "give it code" unless v.match?(/\S/)
+
+          settings.code = settings.code.to_a | [v]
+        end
         o.on("--list", "Print the name and file of each benchmark that would be measured, and measure nothing") { settings.list = true }
         o.on("--jobs N", Integer, "Benchmarks measured at once (default: c.jobs, or one for every #{CPUS_PER_LANE} CPUs, as many as fit)") do |v|
           given(settings, :jobs, v)

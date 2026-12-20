@@ -92,6 +92,9 @@ class CommandTest < PluginTest
     status, = ruby_bench("--file", __FILE__)
 
     assert_equal [2, "duel: invalid option: --file (duel ruby-bench brings its own benchmarks: --filter picks among them)\n"], [status, @err.string]
+    status, = ruby_bench("-e", "1")
+
+    assert_equal [2, "duel: invalid option: -e (duel ruby-bench brings its own benchmarks: --filter picks among them)\n"], [status, @err.string]
     status, = ruby_bench("--base", "x")
 
     assert_equal 2, status

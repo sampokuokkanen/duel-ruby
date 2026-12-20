@@ -221,6 +221,22 @@ Duel takes a file for a script where it calls none of `duel`,
 `duel_process` and a plugin's `duel_` methods itself, and `c.benchmarks`
 doesn't name it either.
 
+### Compare a line of code
+
+For a question that isn't worth a file, give the code with `-e`, as to
+`ruby`:
+
+```sh
+duel runtimes -e '(1..10_000).sum { |i| i * 2 }' ruby-4.0.1+yjit ruby-4.0.1+zjit
+```
+
+It's the body of a benchmark, as if a file had `duel("...") { code }`, so
+it's warmed up and measured as any is, without the time that Ruby takes
+to start. All of it runs each iteration, a `require` too. The report
+calls it by its code, shortened where it's long. Give `-e` again for each
+other piece of code, with `--file` too, if you like: Duel then runs all
+of those, and nothing that `c.benchmarks` names.
+
 ### Compare memory
 
 A faster JIT may not be worth the memory that it takes, so a second

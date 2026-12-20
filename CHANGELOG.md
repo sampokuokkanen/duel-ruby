@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `-e CODE` measures a benchmark of the code given on the command line,
+  for `duel` and `duel runtimes`. See
+  [Compare a line of code](docs/runtimes.md#compare-a-line-of-code).
 - `--list` prints the name and file of each benchmark that a run would
   measure, without measuring any, for `duel`, `duel runtimes`,
   `duel rank` and `duel ruby-bench`.

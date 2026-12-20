@@ -71,6 +71,9 @@ class GivenFilesTest < DuelTest
     error = assert_raises(Duel::Error) { Given.environment([rank, script, file("z.rb")], ranks, :rank) }
 
     assert_equal "s.rb defines nothing for `duel rank` to run (--file)", error.message
+    error = assert_raises(Duel::Error) { Given.environment([], ranks, :rank, code: ["1"]) }
+
+    assert_equal "`duel rank` runs no benchmark of code it's given (-e)", error.message
   end
 
   def test_a_workers_files
@@ -87,6 +90,46 @@ class GivenFilesTest < DuelTest
     assert_equal({"name" => "in/s.rb (whole process)", "judge" => %w[timed peak_memory], "meta" => {}, "file" => script,
                   "process" => {"command" => nil, "code" => nil, "runs" => nil, "script" => script}}, defined.to_h)
     assert_equal [script, {}], [defined.file, defined.hooks]
+  ensure
+    Duel.benchmarks.clear
+  end
+
+  # Code is the body of a benchmark, called for it, that top-level code has.
+  def test_code
+    code = ["[self, __FILE__, __LINE__] # é", "1 +\n  1"]
+    told = Given.environment([file("b.rb", "duel('a') { 1 }")], config, :duel, code:)
+
+    assert_equal %w[file code code], told.fetch("DUEL_FILES").lines.map { |line| line[/\A\w+/] }
+    assert_empty Given.scripts(told)
+    load = Given.load(config, told)
+
+    assert_equal ["-e #{code[0]}", "-e #{code[1]}"], load.drop(1)
+    # (Not the DSL itself, which main would keep: see WorkerTest.)
+    main = TOPLEVEL_BINDING.receiver
+    main.define_singleton_method(:duel) { |name, &body| DuelTest::DSL.duel(name, &body) }
+    load.each { |each| Given.run(each) }
+    loaded = Duel.benchmarks.delete("a")
+
+    # (JRuby has a loaded file's real path.)
+    assert_equal File.realpath(load.first), File.realpath(loaded.file)
+    first, second = Duel.benchmarks.values
+
+    assert_equal ["[self, __FILE__, __LINE__] # é", "1 + 1"], Duel.benchmarks.keys
+    assert_equal [main, "-e", 1], first.body.call
+    assert_equal [2, "-e"], [second.body.call, second.file]
+  ensure
+    main&.singleton_class&.remove_method(:duel)
+    Duel.benchmarks.clear
+  end
+
+  # As much of the code as fits, with a number where that name is taken.
+  def test_what_code_is_called
+    long = "#{"a" * 44} b"
+
+    assert_equal ["x y", "#{long}cd", "#{long[0, 45]}..."], ["x\n  y", "#{long}cd", "#{long}cde"].map { |code| Given.send(:called, code) }
+    names = Array.new(3) { Given.send(:called, "x").tap { |name| Duel.benchmarks[name] = nil } }
+
+    assert_equal ["x", "x (2)", "x (3)"], names
   ensure
     Duel.benchmarks.clear
   end

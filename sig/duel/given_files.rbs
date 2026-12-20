@@ -6,16 +6,24 @@ module Duel
     LINE: Regexp
     FILE: String
     SCRIPT: String
+    CODE: String
+    INLINE: String
+    NAME: Integer
 
     type environment = Hash[String, String] | RBS::Unnamed::ENVClass
 
     # What tells a worker of a run of +mode+'s to load +files+, and no others.
-    def self.environment: (Array[String] files, Config config, Symbol mode) -> Hash[String, String]
+    def self.environment: (Array[String] files, Config config, Symbol mode, ?code: Array[String]) -> Hash[String, String]
 
     def self.scripts: (environment environment) -> Array[String]
 
     # The files that a worker loads.
     def self.load: (Config config, ?environment environment) -> Array[String]
+
+    # Loads one of the files that .load gives, or its code.
+    def self.run: (String file) -> void
+
+    def self.called: (String code) -> String
 
     def self.name_of: (String path, String root) -> String
 

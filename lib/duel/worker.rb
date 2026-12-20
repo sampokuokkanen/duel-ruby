@@ -241,6 +241,16 @@ module Duel
       JITS.find { |name| RubyVM.const_defined?(name) && RubyVM.const_get(name).enabled? }&.downcase
     end
 
+    # The bytes of memory that the JIT has for the machine code it makes
+    # (+jit+ is the one that's on: see .jit), or nil: with none on, or on a
+    # Ruby that doesn't say.
+    def self.code(jit)
+      case jit
+      when "yjit" then RubyVM::YJIT.runtime_stats&.[](:code_region_size)
+      when "zjit" then RubyVM::ZJIT.stats[:code_region_bytes]
+      end
+    end
+
     # Whether StackProf is installed, for profiles: on CRuby (+engine+)
     # only. TruffleRuby installs it, but it fails to start there, and
     # JRuby can't install it.
@@ -261,6 +271,7 @@ module Duel
       when "setup" then setup(name, request.fetch("trial", true))
       when "sample" then sample(name, request.fetch("n"), request.fetch("count", false), request.fetch("runs", 1))
       when "memory" then memory(name, request.fetch("n"))
+      when "stretch" then stretch(name, request.fetch("n"), request.fetch("runs"))
       when "profile" then profile(name, request.fetch("n"), request.fetch("runs"))
       when "teardown" then teardown(name)
       else raise ArgumentError, "unknown request #{request}"
@@ -377,6 +388,21 @@ module Duel
       sample = MemorySample.new
       @harnesses.fetch(name).run_memory(n, sample)
       {"peak" => sample.peak}
+    end
+
+    # Runs +n+ iterations +runs+ times (each case's, for a benchmark with
+    # cases), measuring nothing, and collecting garbage as Ruby does with
+    # no Duel: to see what the process then takes (see RuntimeLane#weigh).
+    # What's for the JIT's code, only it can tell.
+    def stretch(name, n, runs)
+      harness = @harnesses.fetch(name)
+      runs.times do
+        (harness.definition.inputs || [nil]).each do |input|
+          harness.input = input
+          harness.run(n, Trial.new)
+        end
+      end
+      {"code" => Worker.code(Worker.jit)}
     end
 
     # A profile of +runs+ samples of +n+ iterations (see ProfileSample

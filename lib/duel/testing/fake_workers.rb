@@ -47,8 +47,12 @@ module Duel
       attr_reader :per_iteration
 
       # The resident memory of each worker, in bytes, by its label, where a
-      # test says (0 otherwise).
+      # test says (it can't be told otherwise).
       attr_reader :resident
+
+      # The memory each version's JIT has for its code, in bytes, by
+      # version (nil: it doesn't say).
+      attr_reader :code
 
       def initialize
         @log = []
@@ -72,6 +76,7 @@ module Duel
         @gem_dirs = {"baseline" => [], "candidate" => []}
         @broken = {"baseline" => {}, "candidate" => {}}
         @resident = {}
+        @code = {}
       end
 
       # A benchmark (as a worker's hello has it), whose measures are the
@@ -143,6 +148,7 @@ module Duel
           none = {} #: Hash[String, untyped]
           {"timed" => measured.fetch("timed"), "counted" => none, "heap" => 0, "peak" => measured.fetch("peak", 1 << 20)}
         when "memory" then {"peak" => next_peak(worker.side)}
+        when "stretch" then {"code" => @code[worker.side]}
         when "profile" then @profiles.fetch(worker.side)
         else {"ok" => true}
         end
@@ -202,7 +208,7 @@ module Duel
           @workers.answer(self, op, name, args)
         end
 
-        def resident = @workers.resident.fetch(label, 0)
+        def resident = @workers.resident[label]
 
         def kill = @workers.record([label, "kill"])
 

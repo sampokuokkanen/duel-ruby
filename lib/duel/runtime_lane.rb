@@ -60,6 +60,7 @@ module Duel
         retry if @taking_part.size > 1
         raise first unless runs?(@taking_part.values.first, name, asked)
       end
+      weigh(name, result) if @taking_part.size > 1
       result.seconds = monotonic - started
       result
     end
@@ -68,6 +69,55 @@ module Duel
 
     # Only those that measure the benchmark.
     attr_reader :taking_part
+
+    # CPU time that the slowest runtime takes, about, for the work that
+    # each has done when its memory is read: enough for a JIT to compile a
+    # benchmark, and for the garbage collector to have run.
+    STRETCH_NS = 2_000_000_000
+
+    # What a process that runs nothing but the benchmark takes on each
+    # runtime, once each has run it as many times as the others. (A
+    # process benchmark's is its own process's peak.)
+    def weigh(name, result)
+      return result.memory&.each { |side, peak| result.footprints[side] = Footprint.new(peak) } if process_of(name)
+
+      n = result.n #: Integer
+      slowest = result.pairs.each_value.flat_map { |cpu| cpu.fetch_values("baseline", "candidate") }.max || STRETCH_NS #: Metric::value
+      runs = STRETCH_NS.fdiv(slowest).ceil
+      @taking_part.each do |side, workers|
+        result.footprints[side] = footprint(side, name, n, runs) if workers.first.resident
+      end
+    end
+
+    # The Footprint of a new worker of +side+ that has run +n+ iterations
+    # of +name+ +runs+ times. (One that fails at it, or takes more memory
+    # than all of the lane's may, fails nothing: the benchmark has been
+    # measured.)
+    def footprint(side, name, n, runs)
+      on_time
+      fresh(side) do |worker|
+        worker.request("setup", name)
+        code = worker.request("stretch", name, n:, runs:) { too_much(worker) }.fetch("code")
+        Footprint.new([worker.resident.to_i - duels(side), 0].max, code)
+      end
+    rescue Failed, TimeUp => e
+      Footprint.new(nil, nil, e.message)
+    end
+
+    # What Duel itself takes in a worker of +side+ (see Footprint.duels).
+    def duels(side)
+      @duels ||= {} #: Hash[String, Integer]
+      @duels[side] ||= Footprint.duels(@sides.fetch(side), @dir, timeout: @settings.timeout)
+    end
+
+    # Kills +worker+, and fails, where it alone takes more memory than the
+    # lane's workers may together.
+    def too_much(worker)
+      return if worker.resident.to_i <= @watch.limit
+
+      worker.kill
+      raise TooMuchMemory, "#{worker.label} took more than the #{Memory.gigabytes(@watch.limit)} GB that a benchmark's workers may"
+    end
 
     # (A process benchmark's workers have nothing to set up: see
     # Lane#compare.)

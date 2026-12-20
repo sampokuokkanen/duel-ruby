@@ -63,7 +63,7 @@ module Duel
 
         status = run.passed? ? 0 : 1
         report = RuntimeReport.new(run, exit: status)
-        out.puts report.text if run.runtimes.size > 2
+        report.text.then { |text| out.puts text unless text.empty? }
         publish(-> { report.markdown }, -> { report.to_h })
         status
       end

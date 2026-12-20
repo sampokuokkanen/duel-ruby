@@ -60,13 +60,22 @@ class FakeWorkersTest < DuelTest
     w = workers
     worker = w.make("head-1", ".", ".", ".")
 
-    assert_equal 0, worker.resident
+    assert_nil worker.resident
     w.resident["head-1"] = 5
 
-    assert_equal [5, 0], [worker, w.make("head-2", ".", ".", ".")].map(&:resident)
+    assert_equal [5, nil], [worker, w.make("head-2", ".", ".", ".")].map(&:resident)
     worker.kill
 
     assert_equal [["head-1", "kill"]], w.log
+  end
+
+  # And what its JIT has for its code.
+  def test_a_stretch
+    w = workers
+    w.benchmark("a")
+    w.code["candidate"] = 9
+
+    assert_equal([{"code" => 9}, {"code" => nil}], %w[head-1 base-1].map { |label| w.make(label, ".", ".", ".").request("stretch", "a", n: 1, runs: 1) })
   end
 
   def test_files_a_version_went_on_without

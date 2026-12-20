@@ -960,6 +960,44 @@ class WorkerRequestsTest < DuelTest
   # Which of CRuby's JITs is on (an app may turn one on, say): YJIT or
   # ZJIT, or none, where Ruby has neither on, or wasn't built with it,
   # or isn't CRuby (JRuby's and TruffleRuby's have neither).
+  # It runs as many as it's asked, of each case, measuring nothing, and
+  # the garbage collector may run meanwhile.
+  def test_stretch
+    ran = []
+    duel("stretched", cases: {"one" => 1, "two" => 2}) { |input| ran << [input, GC.disable.tap { GC.enable }, Duel.measuring?] }
+    w = Duel::Worker.new
+    w.handle("op" => "setup", "name" => "stretched", "trial" => false)
+    reply = stub(Duel::Worker, :jit, -> { "zjit" }) { stub(Duel::Worker, :code, ->(jit) { {"zjit" => 7}[jit] }) { w.handle("op" => "stretch", "name" => "stretched", "n" => 2, "runs" => 3) } }
+
+    assert_equal({"code" => 7}, reply)
+    assert_equal [1, 1, 2, 2] * 3, ran.map(&:first)
+    assert_equal [[false, true]], ran.map { |_, *how| how }.uniq
+  end
+
+  def test_stretch_without_cases
+    ran = 0
+    duel("plain") { ran += 1 }
+    w = Duel::Worker.new
+    w.handle("op" => "setup", "name" => "plain", "trial" => false)
+    w.handle("op" => "stretch", "name" => "plain", "n" => 5, "runs" => 2)
+
+    assert_equal 10, ran
+  end
+
+  # Where the JIT says.
+  def test_code
+    skip "CRuby's alone" unless RUBY_ENGINE == "ruby"
+
+    saying = ->(name, stats) { Object.new.tap { |jit| jit.define_singleton_method(name) { stats } } }
+
+    with_constants(RubyVM, YJIT: saying.call(:runtime_stats, {code_region_size: 5}), ZJIT: saying.call(:stats, {code_region_bytes: 6})) do
+      assert_equal [5, 6, nil], ["yjit", "zjit", nil].map { |jit| Duel::Worker.code(jit) }
+    end
+    with_constants(RubyVM, YJIT: saying.call(:runtime_stats, nil), ZJIT: saying.call(:stats, {})) do
+      assert_equal [nil, nil], %w[yjit zjit].map { |jit| Duel::Worker.code(jit) }, "an older Ruby"
+    end
+  end
+
   def test_jit
     skip "CRuby's alone" unless RUBY_ENGINE == "ruby"
 

@@ -346,7 +346,7 @@ class RunnerTest < DuelTest
       _, run, readings = fitted(workers, [16 * GB], fit: [])
 
       assert_equal [[2, 8], 32], [[run.jobs, run.processes], workers.made.size], "no workers started for it"
-      assert_empty readings, "read only as it measures, for what they may take (see MemoryWatch)"
+      assert_equal [16 * GB], readings, "never read: these workers don't say what they take (see MemoryWatch)"
       workers.made.clear
       _, run, = fitted(workers, [nil])
 

@@ -57,6 +57,9 @@ module Duel
       # The resident memory of each worker, by its label.
       attr_reader resident: Hash[String, Integer]
 
+      # The memory each version's JIT has for its code.
+      attr_reader code: Hash[String, Integer]
+
       def initialize: () -> void
 
       # A benchmark, whose measures are the block's, or by default CPU
@@ -121,7 +124,7 @@ module Duel
 
         def request: (String op, String? name, **untyped args) -> untyped
 
-        def resident: () -> Integer
+        def resident: () -> Integer?
 
         def kill: () -> void
 

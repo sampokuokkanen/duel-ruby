@@ -328,6 +328,7 @@ the following:
 | `baseline` | The first runtime, which the others are compared with: its `name`, its `jit` (or `null` for its Ruby's default), and its `ruby` (`RUBY_DESCRIPTION`). `null` without a comparison. |
 | `runtimes` | The others, in order, each compared with the first (see below). |
 | `pairs` | Each pair without the first, with the same samples: the `name` of one, the name of its `baseline`, and the `geometric_mean`, `geometric_mean_interval`, `compared`, `of` and `benchmarks` of the two, as each of `runtimes` has them. With three runtimes, it's the second and the third. `[]` with two. |
+| `memory` | The memory that each benchmark took, where it could be measured (see [Compare memory](runtimes.md#compare-memory)): its `name`, and its `runtimes`, by their names, each with its `resident` memory and its `jit_code` (what its JIT has for machine code, part of the former, or `null` where the Ruby doesn't say), in `unit`, and an `error`, which says why it wasn't measured, or `null`. A runtime that can't run the benchmark isn't among them. |
 | `not_compared` | Why each runtime that couldn't be compared wasn't (its workers didn't start, say, or a `c.prepare` block raised), by its name. |
 
 Its `status` is `"failed"` only when a benchmark failed on every runtime

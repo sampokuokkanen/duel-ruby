@@ -18,7 +18,8 @@ module Duel
 
     type error = { "error" => String, "backtrace" => Array[String] }
 
-    type reply = ok | sampled | memory | Profile::profile | error
+    type stretched = { "code" => Integer? }
+    type reply = ok | sampled | memory | stretched | Profile::profile | error
 
     BUILT_IN: Array[singleton(Metric)]
 
@@ -73,6 +74,9 @@ module Duel
     # warm-up, or nil.
     def self.jit: (?engine: String) -> String?
 
+    # The memory that the JIT has for its machine code, or nil.
+    def self.code: (String? jit) -> Integer?
+
     # Loads files of benchmarks, and returns those it went on without.
     def self.load_files: (Array[String] files, String root, ?partial: bool) -> Hash[String, String]
 
@@ -117,6 +121,9 @@ module Duel
     def sampled: (Harness harness, Integer n, bool count, Integer runs) -> sampled
 
     def memory: (String name, Integer n) -> memory
+
+    # Runs +n+ iterations +runs+ times, measuring nothing.
+    def stretch: (String name, Integer n, Integer runs) -> stretched
 
     def profile: (String name, Integer n, Integer runs) -> Profile::profile
 

@@ -435,7 +435,7 @@ class RuntimeLaneTest < DuelTest
   def test_watches_a_long_sample
     with_fake_workers do |workers|
       workers.benchmark("a")
-      workers.resident["head-1"] = 3 << 30
+      workers.resident.replace("base-1" => 0, "head-1" => 3 << 30)
       lane(processes: 1, memory_limit: 2.0) do |l|
         l.instance_variable_set(:@taking_part, l.instance_variable_get(:@by_side))
         l.instance_variable_set(:@asked, {})
@@ -508,6 +508,177 @@ class RuntimeLaneTest < DuelTest
 
           assert_equal ["runtime 3", error.message, Duel::Message.why(raised.reason)], [raised.side, raised.reason.message, raised.message]
         end
+      end
+    end
+  end
+
+  MB = 1 << 20
+
+  # Each runtime's memory once a new worker has run it as many times as
+  # the others' have, less Duel's own.
+  def test_its_memory
+    with_fake_workers do |workers|
+      workers.per_iteration.update("candidate" => 200_000, "runtime 3" => 50_000)
+      workers.benchmark("a")
+      workers.resident.default_proc = ->(_, label) { {"base" => 10, "head" => 20, "rt03" => 2}.fetch(label[0, 4]) * MB }
+      workers.code["candidate"] = 4096
+      asked = []
+      own = lambda do |version, dir, timeout:|
+        asked << [version.name, dir, timeout]
+        3 * MB
+      end
+      stub(Duel::Footprint, :duels, own) do
+        lane(processes: 2, timeout: 9.0, memory_limit: 1.0) do |l|
+          results = %w[a a].map { |name| l.compare(name) }
+          result = results.first
+
+          assert_equal({"baseline" => [7 * MB, nil, nil], "candidate" => [17 * MB, 4096, nil], "runtime 3" => [0, nil, nil]},
+            result.footprints.transform_values(&:to_a))
+          assert_equal result.footprints, results.last.footprints
+          stretches = workers.requests("stretch")
+          # (The slowest takes 0.2 ms an iteration.)
+          runs = 2_000_000_000.fdiv(result.n * 200_000).ceil
+
+          assert_equal %w[base-7 head-7 rt03-7].map { |label| [label, "a", {n: result.n, runs:}] }, stretches.first(3)
+          assert_equal({timeout: 9.0}.values * 3, asked.map(&:last), "Duel's is measured once")
+          assert_equal SIDES, asked.map(&:first)
+          assert_equal [l.instance_variable_get(:@dir)], asked.map { |_, dir| dir }.uniq
+          assert_includes workers.log, %w[rt03-7 stop]
+          assert_equal "setup", workers.log.find { |label, *| label == "head-7" }.fetch(1)
+        end
+      end
+    end
+  end
+
+  # The slowest is whichever it is.
+  def test_the_slowest_sets_the_work
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.resident.default = MB
+      runs = [100_000, 10_000_000].permutation.map do |first, second|
+        workers.per_iteration.update("baseline" => first, "candidate" => second)
+        stub(Duel::Footprint, :duels, ->(*, **) { 0 }) { lane(sides: SIDES.first(2), processes: 1) { |l| l.compare("a") } }
+        workers.requests("stretch").last.last.then { |args| args.fetch(:n) * args.fetch(:runs) }
+      end
+
+      assert_equal [200, 200], runs
+    end
+  end
+
+  # Where that can't be told, there's none, and nothing runs to see.
+  def test_no_memory_to_tell
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+
+      lane { |l| assert_empty l.compare("a").footprints }
+
+      assert_empty workers.requests("stretch")
+    end
+  end
+
+  # It fails nothing, as the benchmark has been measured: not where a
+  # worker fails at it, nor past the deadline, nor where one takes too much.
+  def test_memory_that_cant_be_measured
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.resident.default = MB
+      workers.fail("head-4", "stretch", "a", error: Duel::Failed.new("head-4: oops"))
+      stub(Duel::Footprint, :duels, ->(*, **) { 0 }) do
+        lane(processes: 1) do |l|
+          result = l.compare("a")
+
+          assert_equal [[MB, nil, nil], [nil, nil, "head-4: oops"], [MB, nil, nil]], result.footprints.values.map(&:to_a)
+          assert_nil result.error
+          assert_equal 3, result.pairs.size
+        end
+        lane(processes: 1) do |l|
+          l.define_singleton_method(:judge) { |*args| super(*args).tap { @deadline = 0 } }
+
+          assert_equal ["the run reached its time limit"], l.compare("a").footprints.values.map(&:error).uniq
+        end
+      end
+    end
+  end
+
+  def test_memory_past_its_limit
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.resident.default = 300 * MB
+      made = workers.method(:answer)
+      workers.define_singleton_method(:answer) do |worker, op, name, args|
+        resident["rt03-4"] = 1025 * MB if op == "stretch"
+        made.call(worker, op, name, args)
+      end
+      looking = Duel::Testing::FakeWorkers::Worker.instance_method(:request)
+      looked = ->(worker, args, options, look) { looking.bind_call(worker, *args, **options).tap { look&.call } }
+      stub(Duel::Footprint, :duels, ->(*, **) { 0 }) do
+        lane(processes: 1, memory_limit: 1.0) do |l|
+          fresh = l.method(:spawn)
+          l.define_singleton_method(:spawn) do |*args, **options|
+            fresh.call(*args, **options).tap { |worker| worker.define_singleton_method(:request) { |*a, **o, &look| looked.call(worker, a, o, look) } }
+          end
+
+          assert_equal [nil, nil, "rt03-4 took more than the 1.0 GB that a benchmark's workers may"], l.compare("a").footprints.values.map(&:error)
+        end
+      end
+
+      assert_equal [%w[rt03-4 kill]], workers.log.select { |entry| entry.last == "kill" }
+    end
+  end
+
+  # Exactly its limit isn't more.
+  def test_memory_at_its_limit
+    with_fake_workers do |workers|
+      lane(processes: 1, memory_limit: 1.0) do |l|
+        worker = workers.make("rt03-9", ".", ".", ".")
+
+        assert_nil l.send(:too_much, worker), "it can't be told"
+        workers.resident["rt03-9"] = 1024 * MB
+
+        assert_nil l.send(:too_much, worker)
+        workers.resident["rt03-9"] += 1
+
+        assert_raises(Duel::TooMuchMemory) { l.send(:too_much, worker) }
+      end
+    end
+  end
+
+  # A process benchmark's is its own process's.
+  def test_a_process_benchmarks_memory
+    with_fake_workers do |workers|
+      peaks = {"baseline" => 5, "candidate" => 6, "runtime 3" => 7}
+      workers.benchmark("a", process: {"command" => "x", "runs" => nil}) { |side, _, _| {"timed" => {"cpu" => 100_000_000}, "peak" => peaks.fetch(side)} }
+      workers.resident.default = MB
+
+      lane { |l| assert_equal({"baseline" => [5, nil, nil], "candidate" => [6, nil, nil], "runtime 3" => [7, nil, nil]}, l.compare("a").footprints.transform_values(&:to_a)) }
+      peaks.transform_values! { nil }
+
+      lane { |l| assert_empty l.compare("a").footprints }
+      assert_empty workers.requests("stretch")
+    end
+  end
+
+  # One that isn't timed runs as many times as any.
+  def test_the_memory_of_one_judged_on_its_counts
+    with_fake_workers do |workers|
+      workers.benchmark("a", judge: %w[counted])
+      workers.benchmark("b") { |*| {"timed" => {"cpu" => 0}, "counted" => {}, "heap" => 0} }
+      workers.resident.default = MB
+      stub(Duel::Footprint, :duels, ->(*, **) { 0 }) { lane(processes: 1) { |l| assert_equal 3, l.compare("a").footprints.size } }
+
+      assert_equal [{n: Duel::COUNTS_ONLY, runs: 1}], workers.requests("stretch").map(&:last).uniq
+    end
+  end
+
+  # With one runtime left, there's nothing to compare.
+  def test_no_memory_with_one_left
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.resident.default = MB
+      workers.fail("head-1", "sample", "a")
+      stub(Duel::Footprint, :duels, ->(*, **) { 0 }) do
+        lane(sides: SIDES.first(2), processes: 1) { |l| assert_empty l.compare("a").footprints }
+        lane(processes: 1) { |l| assert_equal ["baseline", "runtime 3"], l.compare("a").footprints.keys }
       end
     end
   end

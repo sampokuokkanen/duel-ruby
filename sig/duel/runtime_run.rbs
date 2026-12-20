@@ -60,6 +60,9 @@ module Duel
 
     def failed: () -> Array[failed]
 
+    # The memory that couldn't be measured.
+    def unweighed: () -> Array[[String, String, String]]
+
     def passed?: (?Array[Result]? _results) -> bool
 
     private

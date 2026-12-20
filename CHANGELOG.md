@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once, so every pair of them is compared on the same samples: the table
   has the second and third of three next to each other, and the JSON
   report has every pair (`pairs`).
+- `duel runtimes` reports the resident memory that each benchmark takes on
+  each runtime, without what Duel itself takes, and how much of it YJIT or
+  ZJIT has for machine code.
 - The geometric mean of `duel runtimes` has a confidence interval, and is
   too close to call where that has 1 in it.
 - `Duel.runtime`, the name of the runtime a worker runs on, for a file of

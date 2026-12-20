@@ -33,6 +33,22 @@ module Duel
 
     private
 
+    @duels: Hash[String, Integer]
+
+    STRETCH_NS: Integer
+
+    # What a process that runs the benchmark takes on each runtime.
+    def weigh: (String name, RuntimeResult result) -> void
+
+    # A new worker's, once it has run a benchmark.
+    def footprint: (String side, String name, Integer n, Integer runs) -> Footprint
+
+    # What Duel itself takes in a worker of a side.
+    def duels: (String side) -> Integer
+
+    # Kills a worker that takes too much memory, and fails.
+    def too_much: (WorkerProcess worker) -> void
+
     # Measures a benchmark on those that take part.
     def take_turns: (String name, RuntimeResult result) -> void
 

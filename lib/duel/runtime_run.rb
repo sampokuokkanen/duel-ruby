@@ -97,6 +97,14 @@ module Duel
       end
     end
 
+    # The resident memory that couldn't be measured: the benchmark's name,
+    # the runtime's, and why.
+    def unweighed
+      results.flat_map do |result|
+        result.footprints.filter_map { |side, footprint| footprint.error&.then { |error| [result.name, runtimes.fetch(side).name, error] } }
+      end
+    end
+
     # Whether each runtime was compared with the first (see
     # RuntimeComparison#passed?), and none was left out.
     def passed?(_results = nil) = left_out.empty? && with_first.all?(&:passed?)
@@ -251,6 +259,7 @@ module Duel
       failed.each do |name, runtime, error, unable|
         out.puts(unable ? "#{name} can't run on #{runtime}: #{RuntimeComparison.why(error)}" : "ERROR #{name}#{", on #{runtime}" if runtime}: #{error}")
       end
+      unweighed.each { |name, runtime, error| out.puts "the memory of #{name} on #{runtime} wasn't measured: #{RuntimeComparison.why(error)}" }
       shown.each do |comparison|
         ran, of = comparison.coverage
         out.puts "Compared #{ran} of #{Runner.count(of, "benchmark")}#{" on #{comparison.candidate.name} with #{comparison.baseline.name}" if runtimes.size > 2}" if ran < of

@@ -19,6 +19,7 @@ on:
       - "duel-rank"
       - "duel-redis"
       - "duel-retained"
+      - "duel-ruby-bench"
       - "Plugins"
       - "Test"
       - "Typecheck"

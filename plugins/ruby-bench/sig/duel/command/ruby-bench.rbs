@@ -1,0 +1,14 @@
+module Duel
+  module Command
+    # `duel ruby-bench`: `duel runtimes`, on ruby-bench.
+    # @api private
+    class RubyBench < Runtimes
+      PROCESSES: Integer
+      USAGE: String
+
+      @micro: bool?
+      @revision: String?
+      @project: Config
+    end
+  end
+end

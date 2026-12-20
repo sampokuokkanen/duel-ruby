@@ -143,6 +143,11 @@ CPU time, next to interpreter's:
   geometric mean  3.90x faster   2.75x faster  1.42x slower
 ```
 
+With no benchmarks of your own, the
+[duel-ruby-bench](../plugins/ruby-bench) plugin's `duel ruby-bench` does
+the same on [ruby-bench](https://github.com/ruby/ruby-bench), the suite
+that YJIT and ZJIT are measured on.
+
 - **They're all measured together.** The workers of every runtime take
   turns, so whatever slows your machine for a while slows each alike, and
   each benchmark is measured once, however many runtimes there are. Every

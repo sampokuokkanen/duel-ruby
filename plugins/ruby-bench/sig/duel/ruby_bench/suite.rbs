@@ -1,0 +1,36 @@
+module Duel
+  module RubyBench
+    # A copy of ruby-bench, made a project of Duel's.
+    # @api private
+    class Suite
+      URL: String
+      REVISION: String
+      SCRIPT: String
+
+      @revision: String
+      @url: String
+
+      attr_reader dir: String
+
+      def initialize: (String dir, ?revision: String, ?url: String) -> void
+
+      def fetch: () -> void
+
+      # The scripts of the benchmarks that any Ruby could run, by name.
+      def benchmarks: (?micro: bool?) -> Hash[String, String]
+
+      def size: () -> Integer
+
+      # Writes the project's files, and returns the path of its .duel.rb.
+      def project: (Hash[String, String] benchmarks, ?cold: bool?) -> String
+
+      private
+
+      def listed: () -> Hash[String, Hash[String, untyped]]
+
+      def fetched?: () -> bool
+
+      def git: (*String args) -> void
+    end
+  end
+end

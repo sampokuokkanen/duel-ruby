@@ -277,9 +277,10 @@ class ProcessSampleTest < DuelTest
   def test_a_process_that_hangs
     started = File.join(tmpdir, "started")
     pids = File.join(tmpdir, "pids")
-    # (On JRuby on Windows, long enough for a JVM to start another, on a
-    # busy machine.)
-    timeout = (windows? && RUBY_ENGINE != "ruby") ? 15.0 : 2.0
+    # (On Windows, long enough for a Ruby to start another, on a busy
+    # machine: CRuby has taken more than two seconds to, and a JVM is
+    # slower.)
+    timeout = windows? ? 15.0 : 2.0
     other = ended_child
     runs = sampler
     noting { runs.run(["true"]) }

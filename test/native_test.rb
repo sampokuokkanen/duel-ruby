@@ -376,6 +376,10 @@ class NativeTest < DuelTest
     reader = stub(Duel::Native, :function, ->(*) { rusage }) { macos { Duel::Native::Memory.reader(42, proc: tmpdir, fiddle: true) } }
 
     assert_equal [4096, [42]], [reader.resident, asked.uniq]
+    default = ->(fiddle) { with_constants(Duel::Native, FIDDLE: fiddle) { stub(Duel::Native, :function, ->(*) { rusage }) { macos { Duel::Native::Memory.reader(42, proc: tmpdir) } } } }
+
+    assert_equal 4096, default.call(true).resident
+    assert_nil default.call(false), "nothing to call it with"
     spawned = ->(pid) { [:spawned, pid] }
     of = lambda do |windows|
       stub(Duel::Native::MacOS, :memory, ->(pid:) {}) do

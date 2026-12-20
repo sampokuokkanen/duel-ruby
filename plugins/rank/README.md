@@ -208,7 +208,7 @@ With a second parameter (a third, with `cases:`), the block runs once a
 sample, given the entry (and the case's input) and how many iterations
 to do, as a `duel` block with a parameter is. The hooks are `duel`'s,
 and run for every entry. A rank's pairs are benchmarks, so `--filter`
-picks them by name.
+and `--exclude` pick them by name.
 
 A ranking changes when a Ruby does more often than when your code does,
 so a good time to run it is on a schedule, on each Ruby that you support

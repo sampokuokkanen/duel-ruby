@@ -93,6 +93,8 @@ class CommandTest < PluginTest
 
       assert_equal 0, rank_with(workers, "--filter", "nope").first
       assert_equal "duel: no rank (duel_rank) has a pair to rank that matches --filter\n", @out.string.lines.last
+      assert_equal 0, rank_with(workers, "--exclude", "").first
+      assert_equal "duel: no rank (duel_rank) has a pair to rank that doesn't match --exclude\n", @out.string.lines.last
     end
   end
 

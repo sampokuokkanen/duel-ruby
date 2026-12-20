@@ -66,7 +66,7 @@ module Duel
 
       # The entries the ranks it ranked left out (their skip: said why: see
       # DSL#duel_rank), each {"rank", "entry", "reason"}: of every rank with
-      # a pair it ranked, or whose name --filter matches. Set by #run.
+      # a pair it ranked, or whose name --filter and --exclude leave. Set by #run.
       attr_reader :left_out
 
       # An iteration whose CPU time (the slower entry's) is more than this
@@ -150,14 +150,14 @@ module Duel
       end
 
       # What the ranks (+left+, by name: see DSL#duel_rank) left out, of those
-      # with a pair +name+d, or whose own name --filter matches (with none
+      # with a pair +name+d, or whose own name --filter and --exclude leave (with none
       # left, they have none: see #left_out).
       # (A pair's rank is its own: a rank's name may start another's, as
       # "parse" does "parse: json".)
       def left_out_of(left, names)
         ranked = names.map { |name| ranks.fetch(name).fetch("name") }
         left.flat_map do |rank, each|
-          shown = "#{rank}: ".match?(settings.filter) || ranked.include?(rank)
+          shown = settings.pick(["#{rank}: "]).any? || ranked.include?(rank)
           shown ? each.fetch("left_out").map { |entry, reason| {"rank" => rank, "entry" => entry, "reason" => reason} } : []
         end
       end

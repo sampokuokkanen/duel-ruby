@@ -760,6 +760,11 @@ class RuntimesTest < DuelTest
       timed(workers, "only", 2, only: "candidate")
 
       refute_includes runtimes("interpreter", "plain", "--filter", "only")[1], "no benchmark to compare"
+      _, out, json = runtimes("interpreter", "plain", "--exclude", "only")
+
+      refute_includes out, "only"
+      assert_equal %w[a], json.fetch("runtimes").first.fetch("benchmarks").map { |benchmark| benchmark.fetch("name") }
+      assert_equal "duel: no benchmark to compare that doesn't match --exclude\n", runtimes("interpreter", "plain", "--exclude", "a|only")[1].lines.last
     end
   end
 

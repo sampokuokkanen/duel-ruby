@@ -42,16 +42,16 @@ module Duel
     # The tree whose code they run.
     def root = File.expand_path(@base_root)
 
-    # The benchmarks, of those --filter matches, that each runtime doesn't
+    # The benchmarks, of those to measure (see Settings#pick), that each runtime doesn't
     # define, and another does, by the runtime's name.
     def undefined
-      every = benchmarks.keys.grep(settings.filter)
+      every = settings.pick(benchmarks.keys)
       named { |side| every - defines(side) }
     end
 
-    # The names of the benchmarks, of those --filter matches, that the
+    # The names of the benchmarks, of those to measure, that the
     # runtime of +side+ defines. Set by #run.
-    def defines(side) = @defines.fetch(side).grep(settings.filter)
+    def defines(side) = settings.pick(@defines.fetch(side))
 
     # The files of benchmarks that couldn't be loaded, with why, by the
     # runtime they couldn't be on.

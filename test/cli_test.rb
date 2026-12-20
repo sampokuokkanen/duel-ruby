@@ -56,6 +56,15 @@ class CLITest < DuelTest
     assert_equal(/a|b/, Duel::CLI.regexp("a|b"))
   end
 
+  # --exclude, as --filter is.
+  def test_exclude
+    assert_nil cli.parse.exclude
+    assert_equal(/huge/, cli("--exclude", "huge").parse.exclude)
+    assert_equal(/slow/, cli(env: {"DUEL_EXCLUDE" => "slow"}).parse.exclude)
+    assert_equal 2, cli("--exclude", "[").run
+    assert_equal "duel: invalid argument: --exclude [ (premature end of char-class: /[/)\n", @err.string
+  end
+
   def test_leaves_its_arguments_alone
     argv = ["--force"]
     Duel::CLI.new(argv, env: {}).parse
@@ -125,6 +134,7 @@ class CLITest < DuelTest
                                            release tag), or a directory, already built
               --candidate DIR              Candidate: a directory, already built (default: this tree)
               --filter REGEXP              Only benchmarks whose names match
+              --exclude REGEXP             No benchmarks whose names match, though --filter does
               --file PATH                  Only what's in the file at PATH, not .duel.rb's files. A script that defines no benchmark is
                                            measured whole. Give it again for each other file
               --jobs N                     Benchmarks measured at once (default: c.jobs, or one for every #{Duel::CPUS_PER_LANE} CPUs, as many as fit)

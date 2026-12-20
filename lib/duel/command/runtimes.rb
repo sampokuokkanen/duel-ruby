@@ -68,8 +68,8 @@ module Duel
         run = RuntimeRun.new(config, settings, runtimes(config), out:)
         Baseline.build(config, settings.candidate_dir || config.root, "the tree")
         run.run
-        if run.left_out.empty? && run.benchmarks.keys.grep(settings.filter).empty?
-          return nothing("nothing to compare", "no benchmark to compare#{" that matches --filter" unless settings.filter.source.empty?}")
+        if run.left_out.empty? && settings.pick(run.benchmarks.keys).empty?
+          return nothing("nothing to compare", "no benchmark to compare#{settings.picked}")
         end
 
         status = run.passed? ? 0 : 1

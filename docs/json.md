@@ -52,6 +52,7 @@ A run that found one regression, abridged to two benchmarks:
     "confidence": 0.99,
     "limit": 1.02,
     "filter": "",
+    "exclude": null,
     "jobs": 4,
     "processes": 8,
     "timeout": 60.0,
@@ -194,7 +195,7 @@ A run with nothing to compare has the same keys, with nothing compared:
   "exit": 0,
   "passed_anyway": null,
   "message": "duel: lib, ext, duel, .duel.rb unchanged since the baseline, so there's nothing to compare (--force to anyway)",
-  "settings": {"confidence": 0.99, "limit": 1.02, "filter": "", "jobs": 4, "processes": 8, "timeout": 60.0, "warm": null, "force": false},
+  "settings": {"confidence": 0.99, "limit": 1.02, "filter": "", "exclude": null, "jobs": 4, "processes": 8, "timeout": 60.0, "warm": null, "force": false},
   "seconds": null,
   "baseline": null,
   "candidate": null,
@@ -240,6 +241,7 @@ was slower across the board and confirmed (`"confirmed": true`).
 | `confidence` | The confidence of each interval, such as `0.99`. |
 | `limit` | The ratio above which a timing is slower (`--limit`). A metric can have its own limit, which its timings show. |
 | `filter` | The regular expression that picked the benchmarks (`--filter`), as source. `""` matches every one. |
+| `exclude` | The regular expression for the benchmarks to leave out, of those that `filter` picked (`--exclude`), as source, or `null`. |
 | `jobs` | Benchmarks measured at once (`--jobs`), or fewer, where that many wouldn't fit in the memory available. |
 | `processes` | Worker processes for each version (`--processes`), or fewer, where even one benchmark's wouldn't fit in the memory available. |
 | `timeout` | The seconds that a worker may take to load or to answer (`--timeout`). |

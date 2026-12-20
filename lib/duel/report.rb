@@ -77,6 +77,7 @@ module Duel
     def head(status, exit, settings, message: nil, kind: nil, passed_anyway: nil)
       head = {"schema" => SCHEMA, "duel_version" => VERSION, "status" => status, "exit" => exit, "passed_anyway" => passed_anyway,
               "message" => message, "settings" => {"confidence" => settings.confidence, "limit" => settings.limit, "filter" => settings.filter.source,
+                                                   "exclude" => settings.exclude&.source,
                                                    "jobs" => settings.jobs, "processes" => settings.processes, "timeout" => settings.timeout,
                                                    "time_limit" => settings.time_limit, "memory_limit" => settings.memory_limit, "warm" => settings.warm, "force" => settings.force,
                                                    "runtime" => settings.runtime&.name}}

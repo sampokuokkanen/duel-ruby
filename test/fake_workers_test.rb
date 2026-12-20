@@ -78,6 +78,20 @@ class FakeWorkersTest < DuelTest
     assert_equal([{"code" => 9}, {"code" => nil}], %w[head-1 base-1].map { |label| w.make(label, ".", ".", ".").request("stretch", "a", n: 1, runs: 1) })
   end
 
+  # How it warms up, a window of laps at a time, each worker from the
+  # start.
+  def test_laps
+    w = workers
+    w.benchmark("a")
+    w.laps["candidate"] = [[5, 4], [3], [2]]
+    w.per_iteration["baseline"] = 7
+    laps = ->(worker) { worker.request("laps", "a", n: 1, seconds: 0.5).fetch("laps") }
+    one, another, third = %w[head-1 head-1 base-1].map { |label| w.make(label, ".", ".", ".") }
+
+    assert_equal [[5, 4], [3], [2], [2], [5, 4]], [one, one, one, one, another].map(&laps)
+    assert_equal [[7], [100_000]], [third, w.make("rt03-1", ".", ".", ".")].map(&laps)
+  end
+
   def test_files_a_version_went_on_without
     w = workers
 

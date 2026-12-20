@@ -1659,8 +1659,10 @@ class LaneTest < DuelTest
       clock = 1000.0
       l.define_singleton_method(:monotonic) { clock += tick }
       worker = l.instance_variable_get(:@bases).first
-      l.send(:steady, worker, "b", 3, l.send(:monotonic) + cap)
+      steady = l.send(:steady, worker, "b", 3, l.send(:monotonic) + cap)
       l.stop
+
+      assert_equal samples(workers).size > 3 && cap == 100, steady
 
       assert_equal [3], samples(workers).map { |_, n, _| n }.uniq, "of its iterations"
       samples(workers).size

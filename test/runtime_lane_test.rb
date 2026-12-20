@@ -720,6 +720,128 @@ class RuntimeLaneTest < DuelTest
     end
   end
 
+  # With --cold, each runtime in turn warms the benchmark up in three new
+  # workers, from its first iteration on, until it's steady.
+  def test_warming_up
+    with_fake_workers do |workers|
+      workers.per_iteration["candidate"] = 50_000
+      workers.benchmark("a")
+      workers.laps.update("baseline" => [[4] * 300], "candidate" => [[9] * 5, [1] * 300])
+      lane(processes: 1, cold: true) do |l|
+        result = l.compare("a")
+
+        assert_equal [SIDES, [3]], [result.warm_ups.keys, result.warm_ups.each_value.map(&:size).uniq]
+        one = result.warm_ups.fetch("candidate").first
+
+        assert_equal [([9] * 5) + ([1] * 300 * 4), true], one.to_a, "three windows no faster than one that was"
+        assert_empty result.cold_errors
+        # (The fake clock's last window is past its time.)
+        laps = workers.requests("laps")
+
+        assert_equal [["a", {n: result.n, seconds: Duel::Lane::STEADY}]], laps.map { |_, *asked| asked }.uniq
+        assert_equal %w[base-4 head-4 rt03-4] * 3, laps.map(&:first).chunk_while { |a, b| a == b }.map(&:first)
+        assert_equal [{trial: false}], workers.log.filter_map { |label, op, _, args| args if label.end_with?("-4") && op == "setup" }.uniq
+        assert_equal [nil], workers.made.last(9).map { |*, options| options.fetch(:gc) }.uniq
+        assert_equal 9, workers.log.count { |label, op| label.end_with?("-4") && op == "stop" }
+        assert_equal [0.0, true, nil, true, nil], result.warm_up("runtime 3").to_a, "its laps say it isn't"
+        warm = result.warm_up("candidate")
+
+        assert_equal [true, true, one.seconds, one.ahead_of(result.warm_ups.fetch("baseline").first)], [warm.steady, warm.faster, warm.seconds, warm.ahead]
+      end
+    end
+  end
+
+  # It isn't steady once its time is up: CRuby's JITs' at least, or the
+  # runtimes' own.
+  def test_never_warm
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.laps.default = nil
+      workers.laps["baseline"] = Array.new(200) { |i| [1000 - (i * 4)] }
+      windows = lambda do |warm|
+        lane(sides: SIDES.first(2), processes: 1, warm: 0.0, cold: true) do |l|
+          l.instance_variable_set(:@warm, warm)
+          each = l.compare("a").warm_ups.fetch("baseline")
+
+          assert_equal [false], each.map(&:steady).uniq
+          each.first.laps.size
+        end
+      end
+
+      # (The clock ticks a second a look.)
+      assert_equal [11, 11, 21], [0.0, 10.0, 20.0].map(&windows)
+    end
+  end
+
+  # One that fails at it has none, and the rest theirs.
+  def test_a_warm_up_that_fails
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.fail("head-4", "laps", "a", error: Duel::Failed.new("head-4: oops"))
+      lane(processes: 1, cold: true) do |l|
+        result = l.compare("a")
+
+        assert_equal({"candidate" => "head-4: oops"}, result.cold_errors)
+        assert_nil result.warm_up("candidate")
+        assert_equal 3, result.warm_ups.fetch("runtime 3").size
+        assert_equal 1, workers.requests("laps").count { |label, *| label == "head-4" }, "not tried again"
+      end
+      lane(processes: 1, cold: true) do |l|
+        l.define_singleton_method(:judge) { |*args| super(*args).tap { @deadline = 0 } }
+        result = l.compare("a")
+
+        assert_equal [SIDES, ["the run reached its time limit"]], [result.cold_errors.keys, result.cold_errors.values.uniq]
+        assert_nil result.warm_up("baseline")
+      end
+    end
+  end
+
+  # Nor is there a first to be ahead of, where the benchmark fails on it.
+  def test_a_warm_up_without_the_first
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.fail("base-1", "sample", "a")
+      lane(processes: 1, cold: true) do |l|
+        result = l.compare("a")
+
+        assert_equal SIDES.drop(1), result.warm_ups.keys
+        assert_equal [0.0, true, nil, false, nil], result.warm_up("candidate").to_a
+      end
+    end
+  end
+
+  # Nor one that takes too much memory.
+  def test_a_warm_up_past_the_memory_limit
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      lane(processes: 1, cold: true, memory_limit: 1.0) do |l|
+        l.define_singleton_method(:too_much) { |worker| raise Duel::TooMuchMemory, "#{worker.label} is too big" }
+        made = l.method(:spawn)
+        l.define_singleton_method(:spawn) do |*args, **options|
+          made.call(*args, **options).tap { |worker| worker.define_singleton_method(:request) { |*a, **o, &look| super(*a, **o).tap { look&.call } } }
+        end
+
+        assert_equal ["base-4 is too big", "head-4 is too big", "rt03-4 is too big"], l.compare("a").cold_errors.values
+      end
+    end
+  end
+
+  # It's not asked for, or there's nothing to warm up, or to compare.
+  def test_no_warm_up
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      workers.benchmark("counted", judge: %w[counted])
+      workers.benchmark("process", process: {"command" => "x", "runs" => nil}) { |*| {"timed" => {"cpu" => 100_000_000}} }
+      cold = ->(name, **set) { lane(processes: 1, **set) { |l| l.compare(name).then { |result| [result.warm_ups, result.warm_up("baseline")] } } }
+
+      assert_equal [[{}, nil]] * 3, [cold.call("a"), cold.call("counted", cold: true), cold.call("process", cold: true)]
+      workers.fail("head-1", "sample", "a")
+
+      assert_equal [{}, nil], cold.call("a", cold: true, sides: SIDES.first(2))
+      assert_empty workers.requests("laps")
+    end
+  end
+
   # CPU time alone is judged: the rest can't be compared between Rubies.
   def test_what_it_judges
     judging = Duel::RuntimeLane::JUDGING

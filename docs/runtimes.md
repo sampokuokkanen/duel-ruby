@@ -175,7 +175,9 @@ CPU time, next to interpreter's:
   doesn't load on another. Compare JITs on one Ruby, or use a library
   that loads the build for the Ruby that it's on.
 
-It takes `duel`'s options, such as `--filter`, `--warm`, `--markdown`,
+It takes `--cold` (see
+[Compare how they warm up](#compare-how-they-warm-up)), and `duel`'s
+options, such as `--filter`, `--warm`, `--markdown`,
 and `--json` (see
 [The report of `duel runtimes`](json.md#the-report-of-duel-runtimes)).
 
@@ -217,6 +219,56 @@ Keep these in mind:
   that it makes, and is part of the total. Other JITs don't say.
 - **A process benchmark's** is the most that its own process took, with
   nothing taken off.
+
+### Compare how they warm up
+
+Every timing above is of code that's warm: Duel runs a benchmark until a
+JIT has compiled what it will, and only then measures. That's what counts
+for a server that runs for days. A command-line tool, a test suite, or an
+app that's deployed ten times a day spends much of its time getting there.
+With `--cold`, Duel measures that too:
+
+```sh
+duel runtimes --cold interpreter jruby
+```
+
+```
+Warm-up, in new processes:
+  benchmark  runtime      steady after  until then     ahead of interpreter after
+  loop       interpreter  at once
+  loop       jruby        46.4ms        50.16x slower  134.8ms
+  strings    interpreter  2.0ms         1.38x slower
+  strings    jruby        240.6ms       2.91x slower   218.6ms
+```
+
+Here, JRuby is over twice as fast at `loop` once it's warm, but a process
+that runs it for less than 135 ms is better off with the interpreter.
+
+- **Steady after** is how long the benchmark ran until it was as fast as it
+  gets, within 5%. One that never got there says how long it was given: 10
+  seconds, up to 60 on JRuby and TruffleRuby, or what `--warm` says, if
+  that's more.
+- **Until then** is how many times slower it was on the way.
+- **Ahead after** is how long it ran until it had done as much as the
+  first runtime does in as long. A runtime that isn't faster once it's
+  warm never is. Where its new processes don't agree that it's faster,
+  it's too close to call.
+
+Each benchmark runs in three new processes on each runtime, which run
+nothing else, from its first iteration on, and each number is the median
+of the three. They're timed by the clock, as some JITs compile on threads
+of their own, and with the garbage collector working as usual. JRuby
+starts there with your options and its own defaults.
+
+Keep these in mind:
+
+- **It takes longer**: a benchmark takes two seconds at least in each of
+  those processes, and more on JRuby.
+- **The time that Ruby takes to start isn't in it**, nor the time that
+  your code takes to load. To compare those, write a
+  [process benchmark](benchmarks.md), which always runs in a new process. (`--cold` has nothing to add to those.)
+- **Small numbers are rough.** The time is taken every millisecond or so,
+  so a JIT that compiles a small method in less is steady at once.
 
 ## See what a runtime can't run
 

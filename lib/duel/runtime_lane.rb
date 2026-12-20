@@ -60,7 +60,10 @@ module Duel
         retry if @taking_part.size > 1
         raise first unless runs?(@taking_part.values.first, name, asked)
       end
-      weigh(name, result) if @taking_part.size > 1
+      if @taking_part.size > 1
+        weigh(name, result)
+        warm_up(name, result) if @settings.cold
+      end
       result.seconds = monotonic - started
       result
     end
@@ -103,6 +106,43 @@ module Duel
       end
     rescue Failed, TimeUp => e
       Footprint.new(nil, nil, e.message)
+    end
+
+    # How many new processes of each runtime warm a benchmark up, each
+    # runtime's in turn: each goes a little differently.
+    COLD = 3
+
+    # How a benchmark warms up on each runtime (see WarmUp), where it was
+    # timed. (A process benchmark's processes are always new.)
+    def warm_up(name, result)
+      return if result.pairs.empty? || process_of(name)
+
+      n = result.n #: Integer
+      COLD.times do
+        (@taking_part.keys - result.cold_errors.keys).each do |side|
+          (result.warm_ups[side] ||= []) << cold(side, name, n)
+        rescue Failed, TimeUp => e
+          result.cold_errors[side] = e.message
+        end
+      end
+    end
+
+    # The WarmUp of a new worker of +side+, which runs laps of +n+
+    # iterations of +name+ from its first one on, until they're steady, or
+    # for as long as a runtime may take to warm up: a JIT's time at least.
+    def cold(side, name, n)
+      on_time
+      fresh(side, gc: nil) do |worker|
+        worker.request("setup", name, trial: false)
+        ends = monotonic + [@warm, CRUBY_JIT_WARM].max
+        laps = [] #: Array[Integer]
+        steady = settle do
+          its = worker.request("laps", name, n:, seconds: STEADY) { too_much(worker) }.fetch("laps")
+          laps.concat(its)
+          Stats.median(its) unless monotonic > ends
+        end
+        WarmUp.new(laps, steady)
+      end
     end
 
     # What Duel itself takes in a worker of +side+ (see Footprint.duels).

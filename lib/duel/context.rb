@@ -19,7 +19,7 @@ module Duel
 
     # Runs the block the first time the benchmark runs: its trial (see
     # Harness#trial), or, in a worker that ran none, its first peak
-    # memory sample (see Harness#run_memory), as an untimed block. Never
+    # memory sample (see Harness#run_untried), as an untimed block. Never
     # when it's measured otherwise. (Not the setup hook, which runs
     # before the benchmark, outside its block: see HOOKS.) In a benchmark
     # with cases, it runs in the first case's trial alone: what it sets up
@@ -160,10 +160,10 @@ module Duel
     end
 
     # Runs one sample of +n+ iterations for its peak memory, measured by
-    # +sample+ (a MemorySample). A worker that ran no trial (one doesn't,
-    # for peak memory: see Worker#setup) runs the benchmark's once blocks
-    # in it.
-    def run_memory(n, sample)
+    # +sample+ (a MemorySample), or as it warms up (a Lap). A worker that ran no trial (one doesn't,
+    # for these: see Worker#setup) runs the benchmark's once blocks in its
+    # first.
+    def run_untried(n, sample)
       @once_done ||= false # (nil, with no trial: once blocks run in this sample)
       run(n, sample)
     ensure
@@ -690,6 +690,50 @@ module Duel
         end
       end
     end
+  end
+
+  # A stretch of a benchmark run for how long it takes as it warms up (see
+  # WarmUp): by the clock, as a JIT may compile on threads of its own, and
+  # collecting garbage as usual, less what's paused.
+  # @api private
+  class Lap
+    # Nanoseconds.
+    attr_reader :taken
+
+    def start
+      @taken = 0
+      go
+    end
+
+    def stop = @taken += now - @started
+
+    # Runs the block (an untimed one, or around_iteration hooks) untimed.
+    def pause
+      stop
+      begin
+        yield
+      ensure
+        go
+      end
+    end
+
+    def between(&block) = pause(&block)
+
+    # Runs the block (an iteration, inside its hooks) timed.
+    def unpause
+      go
+      begin
+        yield
+      ensure
+        stop
+      end
+    end
+
+    private
+
+    def go = @started = now
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
   end
 
   # A stretch of a benchmark profiled, as a Sample measures it: with the

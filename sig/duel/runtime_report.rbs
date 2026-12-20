@@ -12,6 +12,10 @@ module Duel
     def initialize: (RuntimeRun run, exit: Integer) -> void
 
     MEMORY: String
+    COLD: String
+
+    # +seconds+, to read.
+    def self.time: (Float seconds) -> String
 
     def text: () -> String
 
@@ -36,6 +40,18 @@ module Duel
     def weight_cell: (Footprint? footprint) -> String
 
     def weight: (Footprint footprint) -> JSONReport::report
+
+    # The results of the benchmarks whose warm-ups were measured.
+    def warmed: () -> Array[RuntimeResult]
+
+    # The warm-ups' table.
+    def warm_ups: () -> Array[Array[String]]
+
+    def warm_up_cells: (WarmUp::Summary? summary, String side) -> Array[String]
+
+    def ahead_cell: (WarmUp::Summary summary) -> String
+
+    def warm_up: (RuntimeResult result, String side) -> JSONReport::report
 
     # A runtime, by its side.
     def runtime: (String side) -> JSONReport::report

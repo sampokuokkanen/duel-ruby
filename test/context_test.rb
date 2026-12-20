@@ -262,7 +262,7 @@ class ContextTest < DuelTest
     assert_equal [1], harness.context.instance_variable_get(:@returned)
     harness.context.instance_variable_set(:@returned, nil)
     memory = Duel::MemorySample.new
-    harness.run_memory(1, memory)
+    harness.run_untried(1, memory)
 
     refute_respond_to memory, :meta
     assert_equal [1], harness.context.instance_variable_get(:@returned), "returned, kept or not"
@@ -562,7 +562,7 @@ class ContextTest < DuelTest
       seen << [:run, Duel.measuring?]
     end)
     peaks = stub(Duel::Native::Memory, :used, -> { resident }) do
-      stub(Duel::Native::Memory, :collect, -> {}) { Array.new(2) { Duel::MemorySample.new.tap { |s| harness.run_memory(1, s) }.peak } }
+      stub(Duel::Native::Memory, :collect, -> {}) { Array.new(2) { Duel::MemorySample.new.tap { |s| harness.run_untried(1, s) }.peak } }
     end
 
     assert_equal [[:setup, false], [:run, true], [:run, true]], seen, "set up once"
@@ -572,7 +572,7 @@ class ContextTest < DuelTest
     tried.trial
     seen.clear
     # (Resident memory stubbed: JRuby can't tell it on macOS.)
-    stub(Duel::Native::Memory, :used, -> { resident }) { tried.run_memory(1, Duel::MemorySample.new) }
+    stub(Duel::Native::Memory, :used, -> { resident }) { tried.run_untried(1, Duel::MemorySample.new) }
 
     assert_empty seen
     untried = Duel::Harness.new(definition { once { seen << :measured } })

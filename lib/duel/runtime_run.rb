@@ -97,11 +97,13 @@ module Duel
       end
     end
 
-    # The resident memory that couldn't be measured: the benchmark's name,
-    # the runtime's, and why.
-    def unweighed
+    # What couldn't be measured besides a benchmark's speed: "memory" or
+    # "warm-up", the benchmark's name, the runtime's, and why.
+    def untold
       results.flat_map do |result|
-        result.footprints.filter_map { |side, footprint| footprint.error&.then { |error| [result.name, runtimes.fetch(side).name, error] } }
+        unweighed = result.footprints.transform_values(&:error).compact #: Hash[String, String]
+        errors = {"memory" => unweighed, "warm-up" => result.cold_errors}
+        errors.flat_map { |what, each| each.map { |side, error| [what, result.name, runtimes.fetch(side).name, error] } }
       end
     end
 
@@ -259,7 +261,7 @@ module Duel
       failed.each do |name, runtime, error, unable|
         out.puts(unable ? "#{name} can't run on #{runtime}: #{RuntimeComparison.why(error)}" : "ERROR #{name}#{", on #{runtime}" if runtime}: #{error}")
       end
-      unweighed.each { |name, runtime, error| out.puts "the memory of #{name} on #{runtime} wasn't measured: #{RuntimeComparison.why(error)}" }
+      untold.each { |what, name, runtime, error| out.puts "the #{what} of #{name} on #{runtime} wasn't measured: #{RuntimeComparison.why(error)}" }
       shown.each do |comparison|
         ran, of = comparison.coverage
         out.puts "Compared #{ran} of #{Runner.count(of, "benchmark")}#{" on #{comparison.candidate.name} with #{comparison.baseline.name}" if runtimes.size > 2}" if ran < of

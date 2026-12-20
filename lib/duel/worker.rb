@@ -271,6 +271,7 @@ module Duel
       when "setup" then setup(name, request.fetch("trial", true))
       when "sample" then sample(name, request.fetch("n"), request.fetch("count", false), request.fetch("runs", 1))
       when "memory" then memory(name, request.fetch("n"))
+      when "laps" then laps(name, request.fetch("n"), request.fetch("seconds"))
       when "stretch" then stretch(name, request.fetch("n"), request.fetch("runs"))
       when "profile" then profile(name, request.fetch("n"), request.fetch("runs"))
       when "teardown" then teardown(name)
@@ -386,9 +387,27 @@ module Duel
     # The peak memory of +n+ iterations (see MemorySample), in bytes.
     def memory(name, n)
       sample = MemorySample.new
-      @harnesses.fetch(name).run_memory(n, sample)
+      @harnesses.fetch(name).run_untried(n, sample)
       {"peak" => sample.peak}
     end
+
+    # Laps of +n+ iterations (of each case, for a benchmark with cases) for
+    # some +seconds+, one at least, and how long each took (see Lap). Its
+    # first are the benchmark's first at all, where its setup ran no trial.
+    def laps(name, n, seconds)
+      harness = @harnesses.fetch(name)
+      laps = [] #: Array[Integer]
+      ends = monotonic + seconds
+      loop do
+        laps << (harness.definition.inputs || [nil]).sum do |input|
+          harness.input = input
+          Lap.new.tap { |lap| harness.run_untried(n, lap) }.taken
+        end
+        return {"laps" => laps} if monotonic > ends
+      end
+    end
+
+    def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     # Runs +n+ iterations +runs+ times (each case's, for a benchmark with
     # cases), measuring nothing, and collecting garbage as Ruby does with

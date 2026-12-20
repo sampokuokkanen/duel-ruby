@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `duel runtimes` reports the resident memory that each benchmark takes on
   each runtime, without what Duel itself takes, and how much of it YJIT or
   ZJIT has for machine code.
+- `duel runtimes --cold` measures how each benchmark warms up on each
+  runtime, in new processes: how long until it's steady, how much slower it
+  is until then, and how long until it's ahead of the first runtime.
 - The geometric mean of `duel runtimes` has a confidence interval, and is
   too close to call where that has 1 in it.
 - `Duel.runtime`, the name of the runtime a worker runs on, for a file of

@@ -129,9 +129,11 @@ module Duel
     end
 
     # The side whose workers take the most memory, of those taking part,
-    # and those workers.
+    # and those workers: once they all took too much, whichever it was as
+    # that was first found. (Workers that are asked at once each find it, by
+    # when another's may take more, and only one's are to be killed.)
     def largest
-      @taking_part.max_by { |_, workers| @watch.taken(workers) } #: [String, Array[WorkerProcess]]
+      @lock.synchronize { @largest ||= @taking_part.max_by { |_, workers| @watch.taken(workers) } } #: [String, Array[WorkerProcess]]
     end
 
     # Where they all took too much memory (+over+ says), leaves out the
@@ -142,6 +144,7 @@ module Duel
       raise over unless @compared == 1
 
       side, workers = largest
+      @largest = nil
       @watch.forget(workers)
       @taking_part = @taking_part.except(side)
       result.failures[side] = RuntimeResult::Failure.new(over.message, false)

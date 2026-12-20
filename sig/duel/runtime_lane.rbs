@@ -27,6 +27,7 @@ module Duel
     SAMPLE: Array[Lane::asked]
 
     @taking_part: Hash[String, Array[WorkerProcess]]
+    @largest: [String, Array[WorkerProcess]]?
 
     def compare: (String name) -> RuntimeResult
 

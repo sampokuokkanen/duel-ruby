@@ -393,6 +393,43 @@ class RuntimeLaneTest < DuelTest
     end
   end
 
+  # Only the runtime that took the most as it was found is stopped, though
+  # another's workers, asked at once, take more by the time they're looked
+  # at. The next time, it's whichever is then.
+  def test_stops_one_runtime_at_a_time
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      lane(processes: 1, memory_limit: 2.0) do |l|
+        by_side = l.instance_variable_get(:@by_side)
+        l.instance_variable_set(:@taking_part, by_side)
+        l.instance_variable_set(:@compared, 1)
+        killed = []
+        each = by_side.transform_values(&:first)
+        each.each { |side, worker| worker.define_singleton_method(:kill) { killed << side } }
+        watch, lock = %i[@watch @lock].map { |name| l.instance_variable_get(name) }
+        held = []
+        watch.define_singleton_method(:taken) { |its| super(its).tap { held << lock.owned? } }
+        watched = lambda do |side, gigabytes|
+          workers.resident[each.fetch(side).label] = gigabytes << 30
+          l.send(:watched, each.fetch(side))
+        end
+
+        assert_raises(Duel::TooMuchMemory) { watched.call("candidate", 3) }
+        over = watched.call("runtime 3", 4)
+
+        assert_instance_of Duel::TooMuchMemory, over
+        assert_equal ["candidate"], killed.uniq
+        result = Duel::RuntimeResult.new("a")
+        l.send(:leave_out_largest, result, over)
+
+        assert_equal ["candidate"], result.failures.keys
+        assert_raises(Duel::TooMuchMemory) { watched.call("runtime 3", 4) }
+        assert_equal ["candidate", "runtime 3"], killed.uniq
+        assert_equal [true], held.uniq, "one thread at a time"
+      end
+    end
+  end
+
   # As they wait for a sample, too: one of the largest runtime's is
   # stopped, and another ends its own.
   def test_watches_a_long_sample

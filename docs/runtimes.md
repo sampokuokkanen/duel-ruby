@@ -256,7 +256,7 @@ with Ruby's version.
 
 To count all this slows the code down, so Duel asks in a process of its
 own, after the benchmark is timed, which it starts with
-`--yjit-stats=quiet` or `--zjit-stats=quiet`. No time in the report is
+`--yjit-stats=quiet` or `--zjit-stats-quiet`. No time in the report is
 from it. Other runtimes' JITs aren't asked, nor is a process benchmark's.
 
 ### Compare how they warm up

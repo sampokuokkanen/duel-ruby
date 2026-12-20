@@ -738,7 +738,7 @@ class RuntimeLaneTest < DuelTest
 
         assert_equal %w[base-4 rt03-4].map { |label| [label, "a", {n: result.n, runs:}] }, workers.requests("jit")
         assert_equal %w[setup jit stop], workers.log.filter_map { |label, op| op if label == "rt03-4" }
-        assert_equal [[[ENV["RUBYOPT"], "--yjit-stats=quiet"].compact.join(" "), nil], ["-W0 --zjit-stats=quiet", nil]],
+        assert_equal [[[ENV["RUBYOPT"], "--yjit-stats=quiet"].compact.join(" "), nil], ["-W0 --zjit-stats-quiet", nil]],
           workers.made.last(2).map { |*, options| [options.fetch(:env).fetch("RUBYOPT"), options.fetch(:gc)] }
       end
     end

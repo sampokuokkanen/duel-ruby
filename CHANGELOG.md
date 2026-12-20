@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `duel runtimes` shows what YJIT and ZJIT did for each benchmark: how much
   they compiled, how much of it ran compiled, its side exits and why, and
   the calls they couldn't specialize. The JSON report has every counter.
+- `duel runtimes --history DIR` keeps each run's JSON report in a
+  directory, and shows how each runtime's speed has changed over them. The
+  guide has a scheduled GitHub Actions workflow that keeps them on a branch.
 - `duel runtimes --cold` measures how each benchmark warms up on each
   runtime, in new processes: how long until it's steady, how much slower it
   is until then, and how long until it's ahead of the first runtime.

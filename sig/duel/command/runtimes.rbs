@@ -10,6 +10,7 @@ module Duel
       DUELS: Hash[String, Array[Symbol]]
 
       @asked: Array[String]
+      @history: String?
 
       private
 

@@ -325,6 +325,8 @@ the following:
 |---|---|
 | `kind` | `"runtimes"`. |
 | `root` | The tree whose code was run, as an absolute path. `null` without a comparison. |
+| `at` | When the run started, in UTC, such as `"2026-12-19T05:00:00Z"`. `null` without a comparison. |
+| `commit` | The commit that the tree is on, or `null` where Git doesn't say. |
 | `baseline` | The first runtime, which the others are compared with: its `name`, its `jit` (or `null` for its Ruby's default), and its `ruby` (`RUBY_DESCRIPTION`). `null` without a comparison. |
 | `runtimes` | The others, in order, each compared with the first (see below). |
 | `pairs` | Each pair without the first, with the same samples: the `name` of one, the name of its `baseline`, and the `geometric_mean`, `geometric_mean_interval`, `compared`, `of` and `benchmarks` of the two, as each of `runtimes` has them. With three runtimes, it's the second and the third. `[]` with two. |

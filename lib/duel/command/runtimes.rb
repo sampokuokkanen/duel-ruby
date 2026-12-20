@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../cli"
+require_relative "../runtime_history"
 require_relative "../runtime_report"
 require_relative "../runtime_run"
 
@@ -21,8 +22,8 @@ module Duel
         "that .duel.rb names (c.runtime), or a Ruby's version or path, with + and a JIT if it's to run with one:\n" \
         "ruby-4.0.1+zjit, or +zjit for this Ruby. Without any, it's every one that .duel.rb names, and with one, it's\n" \
         "compared with this Ruby. It leaves out, and lists, what one of two can't run. It fails if a\n" \
-        "benchmark works on neither, or none can be compared. Its options are --cold and duel's, but --base, --force, --ruby\n" \
-        "and --runtime.\n\n"
+        "benchmark works on neither, or none can be compared. Its options are --cold, --history and duel's, but\n" \
+        "--base, --force, --ruby and --runtime.\n\n"
 
       # The options that are `duel`'s alone, with the setting each sets.
       DUELS = {"--base" => %i[base base_dir], "--force" => %i[force], "--ruby" => %i[ruby]}.freeze
@@ -56,10 +57,14 @@ module Duel
       def parser(settings)
         super.tap do |o|
           o.on("--cold", "Measure how each benchmark warms up too, in new processes") { settings.cold = true }
+          o.on("--history DIR", "Keep the JSON report in DIR, and say what changed since the last ones there") { |v| @history = v }
         end
       end
 
       def perform(config, settings)
+        # (Before it runs, so that one it can't use fails at once.)
+        history = @history&.then { |dir| RuntimeHistory.new(dir) }
+        at = Time.now
         run = RuntimeRun.new(config, settings, runtimes(config), out:)
         Baseline.build(config, settings.candidate_dir || config.root, "the tree")
         run.run
@@ -68,9 +73,11 @@ module Duel
         end
 
         status = run.passed? ? 0 : 1
-        report = RuntimeReport.new(run, exit: status)
+        head, found = git(run.root, "rev-parse", "HEAD")
+        report = RuntimeReport.new(run, exit: status, at:, commit: (head.chomp if found.success?), history:)
         report.text.then { |text| out.puts text unless text.empty? }
         publish(-> { report.markdown }, -> { report.to_h })
+        history&.keep(report.to_h)
         status
       end
 

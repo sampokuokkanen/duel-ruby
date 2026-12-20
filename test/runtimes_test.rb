@@ -436,7 +436,7 @@ class RuntimesTest < DuelTest
   # The guide's workflow runs the benchmarks where it can only read, and
   # writes where it runs none.
   def test_the_guides_workflow
-    workflow = File.read(File.expand_path("../docs/runtimes.md", __dir__))[/^```yaml\n# \.github\/workflows\/runtimes\.yml\n(.*?)^```$/m, 1]
+    workflow = File.read(File.expand_path("../docs/runtimes.md", __dir__)).delete("\r")[/^```yaml\n# \.github\/workflows\/runtimes\.yml\n(.*?)^```$/m, 1]
     compare, keep = YAML.safe_load(workflow).fetch("jobs").fetch_values("compare", "keep")
 
     assert_equal [{"contents" => "read"}, {"contents" => "write"}], [compare, keep].map { |job| job.fetch("permissions") }

@@ -474,7 +474,8 @@ class ContextTest < DuelTest
 
   # A memory sample whose resident memory rises to 250 while the watcher
   # looks, falls to 150, and is +last+ at the sample's own last look (its
-  # thread's), every look counted.
+  # thread's), every look counted, and the milliseconds it took, from
+  # its start to its stop.
   def memory_sample(last)
     levels = {seen: 100, own: 100}
     looks = 0
@@ -482,6 +483,7 @@ class ContextTest < DuelTest
     resident = -> { (looks += 1) && levels.fetch((Thread.current == main) ? :own : :seen) }
     collections = []
     sample = Duel::MemorySample.new
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond)
     stub(Duel::Native::Memory, :used, resident) do
       stub(Duel::Native::Memory, :collect, -> { collections << :collected }) { sample.start }
       levels[:seen] = 250
@@ -491,15 +493,20 @@ class ContextTest < DuelTest
       levels[:own] = last
       sample.stop
     end
-    [sample, collections, looks]
+    [sample, collections, looks, Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond) - started]
   end
 
   def test_a_memory_sample_keeps_the_most_the_watcher_saw
-    sample, collections, looks = memory_sample(120)
+    sample, collections, looks, took = memory_sample(120)
 
     assert_equal [:collected], collections, "from a clean slate"
     assert_equal 150, sample.peak, "the most, above where it started"
-    assert_includes 5..100, looks, "every millisecond or so"
+    # (Every millisecond or so: the watcher sleeps a millisecond at the
+    # least after each look, so it looks no more often than that however
+    # long the sample's sleeps take on a busy machine, which can be far
+    # longer than they ask. Its start and stop each look once more.)
+    assert_operator looks, :>=, 5, "often"
+    assert_operator looks, :<=, took + 3, "no more than every millisecond"
     refute_predicate sample.instance_variable_get(:@watcher), :alive?
   end
 

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the Perf workflow that `bin/rails generate duel:install` writes,
+  the Mark the commit passed job waits only for another that moves the
+  same branch, as `duel init`'s does, so one runtime's doesn't cancel
+  another's.
+
+### Fixed
+
+- The Perf workflow that `bin/rails generate duel:install` writes says
+  to accept a regression with `git push --force`. It left out
+  `--force`, which the branch that Duel marks passed needs, so the push
+  was rejected.
+
 ## [0.4.0] - 2026-12-14
 
 ### Changed

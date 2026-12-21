@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `duel rank --exclude REGEXP` (or `DUEL_EXCLUDE`) leaves out the ranks
+  and pairs whose names it matches, as `duel --exclude` leaves out
+  benchmarks, even where `--filter` matches them too.
+- `duel rank --list` prints each pair that `duel rank` would rank, a
+  line each, with the file that defines it, and stops. It measures
+  nothing.
+- The JSON report's `settings` have `exclude`, `memory_limit` and
+  `runtime`, as `duel`'s do.
+
+### Changed
+
+- Needs the release of Duel that adds `--exclude` and `--list`.
+
 ## [0.4.0] - 2026-12-14
 
 The first release. duel-rank is a Duel plugin, open source under the

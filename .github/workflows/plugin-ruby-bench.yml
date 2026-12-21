@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/ruby-bench/**"
       - ".github/workflows/plugin-ruby-bench.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/ruby-bench/**"
       - ".github/workflows/plugin-ruby-bench.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

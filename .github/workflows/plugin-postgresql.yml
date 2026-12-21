@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/postgresql/**"
       - ".github/workflows/plugin-postgresql.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/postgresql/**"
       - ".github/workflows/plugin-postgresql.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

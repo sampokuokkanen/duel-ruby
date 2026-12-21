@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/rank/**"
       - ".github/workflows/plugin-rank.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/rank/**"
       - ".github/workflows/plugin-rank.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

@@ -3,14 +3,17 @@ name: Mutant
 on:
   push:
     branches: [main]
-    # The plugins (plugins/*) have workflows of their own (plugin-*.yml).
+    # The plugins (plugins/*) have workflows of their own (plugin-*.yml),
+    # and no Markdown file changes what this checks.
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   pull_request:
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   # Every subject, sharded: Actions > Mutant > Run workflow.
   workflow_dispatch:
 

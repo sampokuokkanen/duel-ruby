@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/redis/**"
       - ".github/workflows/plugin-redis.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/redis/**"
       - ".github/workflows/plugin-redis.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

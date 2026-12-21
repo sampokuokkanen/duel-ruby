@@ -127,7 +127,7 @@ suspect again at once, inside the same spell.
 - Each worker on CRuby loads copies of its own of the native extensions
   in its version's `lib/` (`Lane.copy_native`), so an unlucky placement
   is one worker's, which the interval allows for.
-- A suspect is measured again a minute or more after its last
+- A suspect is measured again half a minute or more after its last
   measurement (`Runner::CONFIRM_GAP`), past such a spell.
 - The Bias workflow compares a small C extension with itself, so the
   copies are checked on hosted runners every night.
@@ -136,4 +136,4 @@ suspect again at once, inside the same spell.
 
 - What in the hardware makes a placement slow.
 - How long the spells can last: one was seen, of some 20 seconds, so
-  the minute's wait has some room, but not much evidence.
+  the half minute's wait has some room, but not much evidence.

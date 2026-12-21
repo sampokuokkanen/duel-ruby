@@ -83,6 +83,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it do. Both versions ran the candidate's code, so a slowdown could
   never fail. See
   [Troubleshooting](docs/troubleshooting.md#duel-says-the-baseline-loaded-the-candidates-code).
+- A benchmark that looked worse is measured again half a minute or more
+  after its last measurement ended, not a minute (`Runner::CONFIRM_GAP`).
+  The one slow spell seen on a GitHub-hosted runner lasted some 20
+  seconds, so a minute waited twice as long as it took to be past it.
 
 ### Fixed
 

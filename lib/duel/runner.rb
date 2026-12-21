@@ -208,7 +208,9 @@ module Duel
     # row, 20 seconds in all, and the same in the next, right after.
     # Measured again at once, a suspect is measured in the same spell,
     # which confirms it. A real slowdown is still there after the wait.
-    CONFIRM_GAP = 60.0
+    # Half a minute is past the one spell seen (some 20 seconds), with
+    # some room.
+    CONFIRM_GAP = 30.0
 
     # +number+ of +noun+, in its plural for any number but one ("1
     # benchmark", "2 benchmarks").

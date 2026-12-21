@@ -78,11 +78,11 @@ never on noise, so that it can gate every pull request:
   place, up to three more times. Every measurement that counts still has
   to find it worse, so identical code, which only rarely looks slower in
   any one measurement, still has to look slower in four or more. Each
-  measurement starts a minute or more after the last of that benchmark
-  ended, as a machine can slow one version's workers for a while, fresh
-  ones too: measured again at once, a benchmark would be measured in
-  the same spell, which would confirm it. Benchmarks that looked slower
-  take turns, so one's wait is another's measurement.
+  measurement starts half a minute or more after the last of that
+  benchmark ended, as a machine can slow one version's workers for a
+  while, fresh ones too: measured again at once, a benchmark would be
+  measured in the same spell, which would confirm it. Benchmarks that
+  looked slower take turns, so one's wait is another's measurement.
 - **Slower in time, whichever timing shows it.** A slowdown near the
   limits can be slower in CPU time in one measurement and in
   instructions in the next, with the other timing too close to call

@@ -1522,9 +1522,9 @@ class ConfirmTest < DuelTest
     result = confirm("slower", "slower", "slower", out: out, confirm_gap: Duel::Runner::CONFIRM_GAP)
 
     assert_equal 3, result.confirmations.size
-    assert_equal [60.0] * 3, @slept
-    assert_in_delta(60.0, Duel::Settings.defaults.confirm_gap)
-    assert_includes out.string, "\nMeasuring 1 benchmark that looked worse again, in fresh processes, each 60s or more after the last, " \
+    assert_equal [30.0] * 3, @slept
+    assert_in_delta(30.0, Duel::Settings.defaults.confirm_gap)
+    assert_includes out.string, "\nMeasuring 1 benchmark that looked worse again, in fresh processes, each 30s or more after the last, " \
       "up to 3 times each (4 if what's slower differs, and once more for each too close to call):\n"
   end
 

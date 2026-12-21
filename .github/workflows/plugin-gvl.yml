@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/gvl/**"
       - ".github/workflows/plugin-gvl.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/gvl/**"
       - ".github/workflows/plugin-gvl.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

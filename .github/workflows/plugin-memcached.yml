@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/memcached/**"
       - ".github/workflows/plugin-memcached.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/memcached/**"
       - ".github/workflows/plugin-memcached.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

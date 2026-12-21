@@ -5,12 +5,15 @@ on:
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   push:
     branches: [main]
-    # The plugins (plugins/*) have workflows of their own (plugin-*.yml).
+    # The plugins (plugins/*) have workflows of their own (plugin-*.yml),
+    # and no Markdown file changes what this checks.
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

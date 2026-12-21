@@ -14,11 +14,13 @@ on:
       - "plugins/rails/**"
       - ".github/workflows/plugin-rails.yml"
       - "plugins/activerecord/**"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/rails/**"
       - ".github/workflows/plugin-rails.yml"
       - "plugins/activerecord/**"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

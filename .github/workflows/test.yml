@@ -4,13 +4,24 @@ on:
   push:
     branches: [main]
     # The plugins (plugins/*) have workflows of their own (plugin-*.yml).
-    paths-ignore:
-      - "plugins/**"
-      - ".github/workflows/plugin-*.yml"
+    # Markdown changes no test but the two guides whose workflows
+    # test/init_test.rb and test/runtimes_test.rb check (paths-ignore
+    # can't let those back in, so it's paths: the last match decides).
+    paths:
+      - "**"
+      - "!**.md"
+      - "docs/ci.md"
+      - "docs/runtimes.md"
+      - "!plugins/**"
+      - "!.github/workflows/plugin-*.yml"
   pull_request:
-    paths-ignore:
-      - "plugins/**"
-      - ".github/workflows/plugin-*.yml"
+    paths:
+      - "**"
+      - "!**.md"
+      - "docs/ci.md"
+      - "docs/runtimes.md"
+      - "!plugins/**"
+      - "!.github/workflows/plugin-*.yml"
   # Nightly, TruffleRuby's tests (see the test job's matrix) only.
   schedule:
     - cron: "30 4 * * *"

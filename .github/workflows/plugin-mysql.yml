@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/mysql/**"
       - ".github/workflows/plugin-mysql.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/mysql/**"
       - ".github/workflows/plugin-mysql.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

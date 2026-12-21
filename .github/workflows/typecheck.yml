@@ -3,14 +3,17 @@ name: Typecheck
 on:
   push:
     branches: [main]
-    # The plugins (plugins/*) have workflows of their own (plugin-*.yml).
+    # The plugins (plugins/*) have workflows of their own (plugin-*.yml),
+    # and no Markdown file changes what this checks.
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   pull_request:
     paths-ignore:
       - "plugins/**"
       - ".github/workflows/plugin-*.yml"
+      - "**.md"
   # By hand (Actions > Typecheck > Run workflow): a push GitHub can't diff (a
   # force-pushed root commit, say) matches no paths, so starts nothing.
   workflow_dispatch:

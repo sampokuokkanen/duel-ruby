@@ -12,10 +12,12 @@ on:
     paths:
       - "plugins/activerecord/**"
       - ".github/workflows/plugin-activerecord.yml"
+      - "!**.md"
   pull_request:
     paths:
       - "plugins/activerecord/**"
       - ".github/workflows/plugin-activerecord.yml"
+      - "!**.md"
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:

@@ -25,6 +25,8 @@ makes their code slower fails CI.
   authentication with Rack middleware
 - [omniauth/omniauth-identity](https://github.com/omniauth/omniauth-identity):
   a username and password strategy for OmniAuth
+- [omniauth/omniauth-ldap](https://github.com/omniauth/omniauth-ldap): an
+  LDAP strategy for OmniAuth
 - [omniauth/omniauth-oauth](https://github.com/omniauth/omniauth-oauth):
   a generic OAuth strategy for OmniAuth
 - [omniauth/omniauth-oauth2](https://github.com/omniauth/omniauth-oauth2):

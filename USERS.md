@@ -23,6 +23,8 @@ makes their code slower fails CI.
   semantically equivalent Ruby source
 - [omniauth/omniauth](https://github.com/omniauth/omniauth): flexible
   authentication with Rack middleware
+- [omniauth/omniauth-identity](https://github.com/omniauth/omniauth-identity):
+  a username and password strategy for OmniAuth
 - [omniauth/omniauth-oauth](https://github.com/omniauth/omniauth-oauth):
   a generic OAuth strategy for OmniAuth
 - [omniauth/omniauth-oauth2](https://github.com/omniauth/omniauth-oauth2):

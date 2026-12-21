@@ -27,8 +27,9 @@ jobs:
   # `processes` how many each runner runs at once, as a runner has 4 cores
   # (3 on macOS) (https://github.com/dblock/bored-ci). To give a build
   # more of either, or fewer, change its number. (The slowest first, so
-  # they start before the rest. At most 5 macOS jobs run at once, so
-  # macOS's add up to 5.)
+  # they start before the rest. GitHub runs only a few macOS jobs at once
+  # for the whole account, so macOS runs 4.0 and JRuby 10.1 alone, in 3
+  # jobs.)
   builds:
     name: builds
     if: github.event_name != 'schedule'
@@ -45,7 +46,6 @@ jobs:
               { "os": "windows-latest", "ruby": "jruby-10.1", "workers": 3, "processes": 2 },
               { "os": "windows-latest", "ruby": "jruby-10.0", "workers": 3, "processes": 2 },
               { "os": "macos-latest",   "ruby": "jruby-10.1", "workers": 2, "processes": 2 },
-              { "os": "macos-latest",   "ruby": "jruby-10.0", "workers": 2, "processes": 2 },
               { "os": "ubuntu-latest",  "ruby": "jruby-head", "workers": 2, "processes": 3 },
               { "os": "ubuntu-latest",  "ruby": "jruby-10.1", "workers": 2, "processes": 3 },
               { "os": "ubuntu-latest",  "ruby": "jruby-10.0", "workers": 2, "processes": 3 },

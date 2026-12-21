@@ -40,6 +40,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         plugin: [activerecord, gvl, memcached, mysql, postgresql, rails, rank, redis, retained, ruby-bench]
+        # GitHub runs only a few macOS jobs at once for the whole account, so
+        # macOS runs only the plugins whose setup differs there: gvl's
+        # extension, and the servers Homebrew installs. The rest run on
+        # Linux and Windows.
+        exclude:
+          - { os: macos-latest, plugin: activerecord }
+          - { os: macos-latest, plugin: rails }
+          - { os: macos-latest, plugin: rank }
+          - { os: macos-latest, plugin: retained }
+          - { os: macos-latest, plugin: ruby-bench }
         # What each plugin's tests need installed, as its own workflow
         # installs it (gvl's extension: `rake test` builds it): on Linux
         # with apt, on macOS with Homebrew. Windows's runners have

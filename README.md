@@ -294,7 +294,7 @@ TruffleRuby) to load or to answer, Duel stops the worker and reports the
 benchmark as an error. To change the limit, use `--timeout`.
 
 A run measures for two hours at most, not counting the builds, but
-counting the minute Duel waits before it measures a benchmark that
+counting the half minute Duel waits before it measures a benchmark that
 looked worse again. Past that, Duel starts no more measurements, and
 one that's still going stops after the sample that it's taking, as if
 it hadn't started. A benchmark that it hasn't

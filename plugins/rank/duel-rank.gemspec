@@ -25,5 +25,5 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "LICENSE", "README.md", "CHANGELOG.md"]
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "duel", "~> 0.4.0"
+  spec.add_dependency "duel", "~> 0.5"
 end

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - `duel rank --exclude REGEXP` (or `DUEL_EXCLUDE`) leaves out the ranks
@@ -55,5 +57,6 @@ adds `duel`'s `entry:`, `cases:` and `cpu:`.
   CI.
 - RBS signatures in sig/, checked with Steep.
 
-[Unreleased]: https://github.com/sferik/duel-ruby/compare/duel-rank-v0.4.0...HEAD
+[Unreleased]: https://github.com/sferik/duel-ruby/compare/duel-rank-v0.5.0...HEAD
+[0.5.0]: https://github.com/sferik/duel-ruby/compare/duel-rank-v0.4.0...duel-rank-v0.5.0
 [0.4.0]: https://github.com/sferik/duel-ruby/releases/tag/duel-rank-v0.4.0

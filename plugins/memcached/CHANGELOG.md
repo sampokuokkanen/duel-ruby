@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+No changes of its own: released in step with the other Duel gems.
+
 ## [0.4.0] - 2026-12-14
 
 No changes of its own: released in step with the other Duel gems.
@@ -139,7 +143,8 @@ the MIT license. It needs Ruby 3.4 or later, Duel 0.1, and `memcached`
   `Duel::Memcached.sum` takes that reply.
 
 
-[Unreleased]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.4.0...HEAD
+[Unreleased]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.5.0...HEAD
+[0.5.0]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.4.0...duel-memcached-v0.5.0
 [0.4.0]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.3.2...duel-memcached-v0.4.0
 [0.3.2]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.3.1...duel-memcached-v0.3.2
 [0.3.1]: https://github.com/sferik/duel-ruby/compare/duel-memcached-v0.3.0...duel-memcached-v0.3.1

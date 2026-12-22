@@ -102,7 +102,7 @@ there, which Duel's
 ```yaml
 jobs:
   zjit:
-    uses: sferik/duel-ruby/.github/workflows/duel.yml@v0.4.0
+    uses: sferik/duel-ruby/.github/workflows/duel.yml@v0.5.0
     permissions:
       contents: read
       pull-requests: read
@@ -112,7 +112,7 @@ jobs:
   zjit-push:
     needs: zjit
     if: ${{ !cancelled() && github.event_name == 'push' }}
-    uses: sferik/duel-ruby/.github/workflows/duel-push.yml@v0.4.0
+    uses: sferik/duel-ruby/.github/workflows/duel-push.yml@v0.5.0
     permissions:
       contents: write
     with:

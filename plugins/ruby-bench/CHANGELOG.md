@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 The first release. duel-ruby-bench is a Duel plugin, open source under
 the MIT license. It needs Ruby 3.3 or later, and the release of Duel that
 adds `duel runtimes`.
@@ -22,4 +24,5 @@ adds `duel runtimes`.
   CI.
 - RBS signatures in sig/, checked with Steep.
 
-[Unreleased]: https://github.com/sferik/duel-ruby/commits/main/plugins/ruby-bench
+[Unreleased]: https://github.com/sferik/duel-ruby/compare/duel-ruby-bench-v0.5.0...HEAD
+[0.5.0]: https://github.com/sferik/duel-ruby/releases/tag/duel-ruby-bench-v0.5.0

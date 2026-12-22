@@ -55,12 +55,14 @@ jobs:
     runs-on: ubuntu-latest
     # Whether to comment (post, change or none), the run's status (passed,
     # failed or neutral), whether it passed with a benchmark faster (true,
-    # or nothing), and the branch to mark a push passed on (or nothing),
-    # from Duel.
+    # or nothing), whether a label accepted its regression (accepted, or
+    # nothing), and the branch to mark a push passed on (or nothing), from
+    # Duel.
     outputs:
       comment: ${{ steps.compare.outputs.comment }}
       status: ${{ steps.compare.outputs.status }}
       faster: ${{ steps.compare.outputs.faster }}
+      regression: ${{ steps.compare.outputs.regression }}
       passed: ${{ steps.compare.outputs.passed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -560,12 +562,15 @@ your README can show it, linked to your Perf workflow's runs:
 The badge says "perf guarded", in green, when Duel passed the push. It
 says "perf regressed", in red, when Duel failed the push or found a
 regression, even one that passed, with
-[`c.fail_on = :pull_requests`](#comment-on-a-pushed-commit), or that a
-label accepted. It says "not measured", in grey, when the Duel job
-failed before Duel could judge the push, as when its runner ran out of
-memory or a step before Duel's failed. A job that fails after Duel
-passed the push leaves it green. A push with nothing to compare leaves
-the badge as it was, and so does a run that finishes after a newer
+[`c.fail_on = :pull_requests`](#comment-on-a-pushed-commit). It says
+"regression accepted", in amber, when
+[a label accepted the regression](#accept-a-regression-with-a-label): the
+code is slower, but someone decided to let it be. It stays amber until
+the next push that Duel compares. It says "not measured", in grey, when
+the Duel job failed before Duel could judge the push, as when its runner
+ran out of memory or a step before Duel's failed. A job that fails after
+Duel passed the push leaves it green. A push with nothing to compare
+leaves the badge as it was, and so does a run that finishes after a newer
 push's, so the badge is always the newest push's that Duel compared.
 The branch holds one commit, with the badge alone, whose message names
 that push. The job checks nothing out, and it gets the `contents: write`
@@ -585,12 +590,13 @@ keeps `.duel.rb`), or add the job yourself:
 ```yaml
 # .github/workflows/perf.yml, in jobs: (with duel init --badge)
   # Duel's badge, for the README: green (perf guarded), red (perf
-  # regressed) or grey (not measured), as the last push to the default
-  # branch that Duel compared left it. It's red where Duel failed the push
-  # or found a regression, even one that passed (with
-  # c.fail_on = :pull_requests in .duel.rb), and grey where the Duel job
-  # failed before Duel could judge the push (its runner ran out of memory,
-  # say). A push with nothing to compare leaves it as it was, and so does
+  # regressed), amber (regression accepted) or grey (not measured), as the
+  # last push to the default branch that Duel compared left it. It's red
+  # where Duel failed the push or found a regression, even one that passed
+  # (with c.fail_on = :pull_requests in .duel.rb), amber where the pull
+  # request's label accepted the regression (c.accept_label), and grey
+  # where the Duel job failed before Duel could judge the push (its runner
+  # ran out of memory, say). A push with nothing to compare leaves it as it was, and so does
   # a run for an older push than the badge's. This job writes the badge,
   # alone, to a branch of its own, which the README shows:
   #
@@ -622,9 +628,10 @@ keeps `.duel.rb`), or add the job yourself:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.duel.result }}
           STATUS: ${{ needs.duel.outputs.status }}
+          REGRESSION: ${{ needs.duel.outputs.regression }}
         run: |
           gem install duel --version '0.4.0' --no-document
-          duel badge duel/badge --status "$STATUS" --result "$RESULT"
+          duel badge duel/badge --status "$STATUS" --regression "$REGRESSION" --result "$RESULT"
 ```
 
 ## Guard other branches

@@ -555,13 +555,16 @@ module Duel
     # and the dotenv file's on GitLab CI (OUTPUT). They are +comment+,
     # +status+ as the comment's marker has it (MARKED), and "faster",
     # true where the run passed with a benchmark faster (which the marker
-    # says instead of passed), and for the job that marks a push passed,
-    # "passed", the branch that marks it (see #marks_passed?). A command
-    # that comments on nothing sets none, as duel-rank's `duel rank` does:
-    # it would overwrite the outputs of a `duel` run in the same job.
+    # says instead of passed), "regression", accepted where the run was
+    # slower and the pull request's label accepted it (for the badge), and
+    # for the job that marks a push passed, "passed", the branch that marks
+    # it (see #marks_passed?). A command that comments on nothing sets
+    # none, as duel-rank's `duel rank` does: it would overwrite the outputs
+    # of a `duel` run in the same job.
     def outputs(status)
       comment = commenting(status)
-      text = "comment=#{comment}\nstatus=#{MARKED.fetch(status)}\n#{"faster=true\n" if @faster}#{"passed=#{@passed}\n" if @passed}"
+      text = "comment=#{comment}\nstatus=#{MARKED.fetch(status)}\n#{"faster=true\n" if @faster}" \
+        "#{"regression=accepted\n" if @accepted}#{"passed=#{@passed}\n" if @passed}"
       step_output = variable(STEP_OUTPUT)
       File.write(step_output, text, mode: "a") if step_output
       output = variable(OUTPUT)

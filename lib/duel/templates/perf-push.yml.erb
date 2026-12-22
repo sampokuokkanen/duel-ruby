@@ -26,6 +26,10 @@ on:
         description: true where the run passed with a benchmark faster, or nothing, as duel.yml's faster output says
         type: string
         default: ""
+      regression:
+        description: accepted where the push was slower and its pull request's label accepted it, or nothing, as duel.yml's regression output says
+        type: string
+        default: ""
       passed:
         description: The branch to mark the push passed on, or nothing, as duel.yml's passed output says
         type: string

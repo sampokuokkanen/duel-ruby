@@ -4,29 +4,32 @@ require "optparse"
 require_relative "forge"
 
 module Duel
-  # `duel badge BRANCH --status STATUS --result RESULT`: what the Update
-  # the badge job runs, on GitHub Actions, after a push to the default
-  # branch: Duel's badge, for the README, as that push left it, written
-  # alone to BRANCH (in GITHUB_REPOSITORY, through gh), which the README
-  # shows. Green (perf guarded), red (perf regressed) where Duel failed
-  # the push or found a regression (STATUS failed, even one that passed,
-  # where Config#fail_on says only a pull request fails), or grey (not
-  # measured) where the Duel job failed (RESULT failure) before Duel said
-  # either. A run for an older push than the badge's leaves it as it is.
+  # `duel badge BRANCH --status STATUS --regression REGRESSION --result
+  # RESULT`: what the Update the badge job runs, on GitHub Actions, after a
+  # push to the default branch: Duel's badge, for the README, as that push
+  # left it, written alone to BRANCH (in GITHUB_REPOSITORY, through gh),
+  # which the README shows. Green (perf guarded), red (perf regressed)
+  # where Duel failed the push or found a regression (STATUS failed, even
+  # one that passed, where Config#fail_on says only a pull request fails),
+  # amber (regression accepted) where the pull request's label accepted it
+  # (REGRESSION accepted: see Config#accept_label), or grey (not measured)
+  # where the Duel job failed (RESULT failure) before Duel said any of
+  # those. A run for an older push than the badge's leaves it as it is.
   # It checks nothing out, runs none of the code, and fetches nothing.
   # @api private
   class Badge
     include Forge
 
-    USAGE = "Usage: duel badge BRANCH --status STATUS --result RESULT\n\n" \
+    USAGE = "Usage: duel badge BRANCH --status STATUS --regression REGRESSION --result RESULT\n\n" \
       "Writes Duel's badge, as the push (GITHUB_SHA) left it, to BRANCH: what the Update the badge job runs, with the\n" \
-      "Duel job's status and result.\n\n"
+      "Duel job's status, regression and result.\n\n"
 
     # Each state's words, and the badge's width, its colors (top and
     # bottom), and its right edge's path, by what's to say.
     STATES = {
       "guarded" => ["perf guarded", 133, "#34D058", "#28A745", "76.939C78.629 0 80 1.343 80"],
       "regressed" => ["perf regressed", 142, "#EA4A5A", "#D73A49", "85.939C87.629 0 89 1.343 89"],
+      "accepted" => ["regression accepted", 173, "#DBAB09", "#B08800", "116.939C118.629 0 120 1.343 120"],
       "unmeasured" => ["not measured", 138, "#959DA5", "#6A737D", "81.939C83.629 0 85 1.343 85"]
     }.freeze #: Hash[String, [String, Integer, String, String, String]]
 
@@ -98,18 +101,18 @@ module Duel
       sha = @env.fetch("GITHUB_SHA")
       return left(branch) if newer?(branch, sha)
 
-      write(branch, Badge.svg(Badge.state(@status, @result)), sha)
+      write(branch, Badge.svg(Badge.state(@status, @result, @regression)), sha)
     rescue OptionParser::ParseError => e
       @err.puts "#{command}: #{e}"
       2
     end
 
     # What the badge says, given the Duel job's +status+ (its output:
-    # passed, failed or neutral) and +result+ (success or failure, say):
-    # one of STATES.
-    def self.state(status, result)
+    # passed, failed or neutral), +result+ (success or failure, say) and
+    # +regression+ (its output: accepted, or nothing): one of STATES.
+    def self.state(status, result, regression = nil)
       case status
-      when "failed" then "regressed"
+      when "failed" then (regression == "accepted") ? "accepted" : "regressed"
       when "passed" then "guarded"
       else (result == "failure") ? "unmeasured" : "guarded"
       end
@@ -127,6 +130,7 @@ module Duel
       OptionParser.new do |o|
         o.banner = USAGE
         o.on("--status STATUS", "The Duel job's status (its output: passed, failed or neutral)") { |v| @status = v }
+        o.on("--regression REGRESSION", "What became of a regression (the Duel job's output: accepted, or nothing)") { |v| @regression = v }
         o.on("--result RESULT", "The Duel job's result (success or failure, say)") { |v| @result = v }
         o.on("-h", "--help", "Print this help") do
           @out.puts o

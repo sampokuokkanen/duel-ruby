@@ -250,7 +250,8 @@ class InitTest < DuelTest
     assert_equal({"name" => "duel-report", "path" => "${{ runner.temp }}/duel/", "if-no-files-found" => "ignore", "retention-days" => 1},
       duel.fetch("steps").last.fetch("with"))
     assert_equal({"comment" => "${{ steps.compare.outputs.comment }}", "status" => "${{ steps.compare.outputs.status }}",
-                  "faster" => "${{ steps.compare.outputs.faster }}", "passed" => "${{ steps.compare.outputs.passed }}"}, duel.fetch("outputs"))
+                  "faster" => "${{ steps.compare.outputs.faster }}",
+                  "regression" => "${{ steps.compare.outputs.regression }}", "passed" => "${{ steps.compare.outputs.passed }}"}, duel.fetch("outputs"))
     assert_equal "compare", duel.fetch("steps").find { |step| step["name"] == "Compare" }.fetch("id")
     assert_equal "bundle exec duel --markdown \"$RUNNER_TEMP/duel/duel.md\"", duel.fetch("steps").find { |step| step["name"] == "Compare" }.fetch("run")
     assert_equal ["${{ !cancelled() && github.event_name == 'pull_request' }}", {"PR" => "${{ github.event.pull_request.number }}",
@@ -513,9 +514,11 @@ class InitTest < DuelTest
     assert_equal ["duel", {"contents" => "write"}, "Update the badge"], badge.values_at("needs", "permissions", "name")
     assert_equal "${{ !cancelled() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && " \
       "(needs.duel.result == 'failure' || needs.duel.outputs.status == 'passed' || needs.duel.outputs.status == 'failed') }}", badge.fetch("if")
-    assert_equal({"GH_TOKEN" => "${{ github.token }}", "RESULT" => "${{ needs.duel.result }}", "STATUS" => "${{ needs.duel.outputs.status }}"},
+    assert_equal({"GH_TOKEN" => "${{ github.token }}", "RESULT" => "${{ needs.duel.result }}", "STATUS" => "${{ needs.duel.outputs.status }}",
+                  "REGRESSION" => "${{ needs.duel.outputs.regression }}"},
       step.fetch("env"))
-    assert_equal [SETUP_RUBY, "gem install duel --version '#{Duel::VERSION}' --no-document\nduel badge duel/badge --status \"$STATUS\" --result \"$RESULT\"\n"], [ruby.fetch("uses"), step.fetch("run")],
+    assert_equal [SETUP_RUBY, "gem install duel --version '#{Duel::VERSION}' --no-document\nduel badge duel/badge --status \"$STATUS\" " \
+      "--regression \"$REGRESSION\" --result \"$RESULT\"\n"], [ruby.fetch("uses"), step.fetch("run")],
       "Duel's own code, from RubyGems"
     refute badge.key?("defaults"), "nothing checked out"
     assert_equal({"group" => "${{ github.workflow }}-badge", "cancel-in-progress" => false}, badge.fetch("concurrency"),
@@ -532,6 +535,16 @@ class InitTest < DuelTest
     assert_equal green.sub('width="133"', 'width="142"').gsub("perf guarded", "perf regressed").sub("#34D058", "#EA4A5A")
       .sub("#28A745", "#D73A49").sub("M0 0h76.939C78.629 0 80 1.343 80 3v14c0 1.657-1.37 3-3.061 3H0V0z",
         "M0 0h85.939C87.629 0 89 1.343 89 3v14c0 1.657-1.37 3-3.061 3H0V0z"), red
+  end
+
+  # The amber badge is the green one, wider for its words too, and what
+  # Duel writes.
+  def test_the_amber_badge
+    green, amber = %w[badge badge-accepted].map { |name| repo_file("assets/#{name}.svg") }
+
+    assert_equal green.sub('width="133"', 'width="173"').gsub("perf guarded", "regression accepted").sub("#34D058", "#DBAB09")
+      .sub("#28A745", "#B08800").sub("M0 0h76.939C78.629 0 80 1.343 80 3v14c0 1.657-1.37 3-3.061 3H0V0z",
+        "M0 0h116.939C118.629 0 120 1.343 120 3v14c0 1.657-1.37 3-3.061 3H0V0z"), amber
   end
 
   # The grey badge is the green one, wider for its words too.
@@ -1338,7 +1351,7 @@ class InitTest < DuelTest
     push = YAML.safe_load(content)
     jobs = push.fetch("jobs")
 
-    assert_equal %w[comment status faster passed result working-directory report badge], push.dig(true, "workflow_call", "inputs").keys
+    assert_equal %w[comment status faster regression passed result working-directory report badge], push.dig(true, "workflow_call", "inputs").keys
     assert push.dig(true, "workflow_call", "inputs", "result", "required"), "how the Duel job ended, for the badge"
     assert_equal %w[commit-comment passed badge], jobs.keys
     assert_equal [false, false, "inputs.badge"], jobs.values.map { |job| job.fetch("if")[/inputs\.badge/] || job.key?("needs") }
@@ -1398,7 +1411,7 @@ class InitTest < DuelTest
     assert_equal "${{ inputs.submodules }}", job.dig("steps", 0, "with", "submodules")
     assert_equal [named, named], [job.fetch("steps").find { |step| step["name"] == "Keep the report" }.dig("with", "name"),
       push.dig("jobs", "commit-comment", "steps", 0, "with", "name")]
-    assert_equal(%w[comment status faster passed].to_h { |name| [name, "${{ jobs.duel.outputs.#{name} }}"] },
+    assert_equal(%w[comment status faster regression passed].to_h { |name| [name, "${{ jobs.duel.outputs.#{name} }}"] },
       perf.dig(true, "workflow_call", "outputs").transform_values { |output| output.fetch("value") })
     assert_equal({"pattern" => "duel-report*"}, comment.dig("jobs", "comment", "steps", 0, "with").slice("pattern", "name"))
   end
@@ -1424,7 +1437,7 @@ class InitTest < DuelTest
     assert_equal({"ruby-version" => ruby_version}, job.fetch("with"), "nothing of .duel.rb's: Duel reads it")
     assert_equal ["sferik/duel-ruby/.github/workflows/duel-push.yml@v#{Duel::VERSION}", "duel", "${{ !cancelled() && github.event_name == 'push' }}",
       {"contents" => "write"}], push.values_at("uses", "needs", "if", "permissions")
-    assert_equal(%w[comment status faster passed].to_h { |name| [name, "${{ needs.duel.outputs.#{name} }}"] }.merge("result" => "${{ needs.duel.result }}"),
+    assert_equal(%w[comment status faster regression passed].to_h { |name| [name, "${{ needs.duel.outputs.#{name} }}"] }.merge("result" => "${{ needs.duel.result }}"),
       push.fetch("with"), "what the Duel job said, and how it ended")
     assert_equal %w[pull_request merge_group push schedule workflow_dispatch], perf.fetch(true).keys
     assert perf.key?("concurrency")

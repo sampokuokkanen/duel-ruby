@@ -70,6 +70,9 @@ on:
       faster:
         description: true where the run passed with a benchmark faster, or nothing
         value: ${{ jobs.duel.outputs.faster }}
+      regression:
+        description: accepted where the run was slower and the pull request's label accepted it, or nothing
+        value: ${{ jobs.duel.outputs.regression }}
       passed:
         description: The branch to mark a push passed on, or nothing
         value: ${{ jobs.duel.outputs.passed }}
@@ -114,12 +117,14 @@ jobs:
 <% end -%>
     # Whether to comment (post, change or none), the run's status (passed,
     # failed or neutral), whether it passed with a benchmark faster (true,
-    # or nothing), and the branch to mark a push passed on (or nothing),
-    # from Duel.
+    # or nothing), whether a label accepted its regression (accepted, or
+    # nothing), and the branch to mark a push passed on (or nothing), from
+    # Duel.
     outputs:
       comment: ${{ steps.compare.outputs.comment }}
       status: ${{ steps.compare.outputs.status }}
       faster: ${{ steps.compare.outputs.faster }}
+      regression: ${{ steps.compare.outputs.regression }}
       passed: ${{ steps.compare.outputs.passed }}
 <% if working_directory -%>
     # The project is in a subdirectory of the repository: Duel runs there,

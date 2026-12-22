@@ -65,6 +65,7 @@ jobs:
               { "os": "ubuntu-latest",  "ruby": "3.3",        "workers": 1, "processes": 3 },
               { "os": "ubuntu-latest",  "ruby": "3.4",        "workers": 1, "processes": 3 },
               { "os": "ubuntu-latest",  "ruby": "4.0",        "workers": 1, "processes": 3 },
+              { "os": "ubuntu-latest",  "ruby": "4.1",        "workers": 1, "processes": 3 },
               { "os": "ubuntu-latest",  "ruby": "ruby-head",  "workers": 1, "processes": 3 }
             ]
         # One entry for each worker, with its build's queue, and its name:

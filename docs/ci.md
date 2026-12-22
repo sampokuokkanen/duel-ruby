@@ -288,9 +288,12 @@ monorepo's workflows has comments of its own.
 Duel decides, because it knows the outcome and reads `.duel.rb`. On
 GitHub Actions, the Compare step's `duel` sets step outputs, which the
 Duel job passes on as its own: `comment`, `status` (`passed`,
-`failed`, or `neutral`), and `faster` (`true` where the run passed with
-a benchmark faster, and otherwise nothing). `comment` is one of the
-following:
+`failed`, or `neutral`), `faster` (`true` where the run passed with a
+benchmark faster, and otherwise nothing), and `regression` (`accepted`
+where the run was slower and
+[a label accepted it](#accept-a-regression-with-a-label), and otherwise
+nothing), which is for [the badge](#show-whether-the-last-push-passed).
+`comment` is one of the following:
 
 | `comment` | What the Perf comment workflow does |
 |---|---|
@@ -566,7 +569,8 @@ regression, even one that passed, with
 "regression accepted", in amber, when
 [a label accepted the regression](#accept-a-regression-with-a-label): the
 code is slower, but someone decided to let it be. It stays amber until
-the next push that Duel compares. It says "not measured", in grey, when
+the next push that Duel compares. Where a benchmark failed rather than
+got slower, it's red, label or not. It says "not measured", in grey, when
 the Duel job failed before Duel could judge the push, as when its runner
 ran out of memory or a step before Duel's failed. A job that fails after
 Duel passed the push leaves it green. A push with nothing to compare
@@ -580,6 +584,21 @@ of its repository, the branch names the directory, such as
 
 Until the first push to your default branch after you add the job, the
 branch doesn't exist, and the badge doesn't show.
+
+A workflow from before Duel 0.5.0 says "perf regressed" where a label
+accepted the regression. `duel init` leaves a workflow you have as it is,
+so to change that in one that calls Duel's workflows, update both calls
+to v0.5.0 or later, and pass the push workflow one more input:
+
+```yaml
+# .github/workflows/perf.yml, in jobs:
+  push:
+    with:
+      regression: ${{ needs.duel.outputs.regression }}
+```
+
+In a whole workflow (`duel init --standalone`'s, or a Rails app's), add
+`regression` to the Duel job's `outputs`, and take the badge job below.
 
 `duel init` writes the job only with `--badge` (for a Rails app,
 `bin/rails generate duel:install --badge`), as without the jobs for
@@ -596,9 +615,10 @@ keeps `.duel.rb`), or add the job yourself:
   # (with c.fail_on = :pull_requests in .duel.rb), amber where the pull
   # request's label accepted the regression (c.accept_label), and grey
   # where the Duel job failed before Duel could judge the push (its runner
-  # ran out of memory, say). A push with nothing to compare leaves it as it was, and so does
-  # a run for an older push than the badge's. This job writes the badge,
-  # alone, to a branch of its own, which the README shows:
+  # ran out of memory, say). A push with nothing to compare leaves it as
+  # it was, and so does a run for an older push than the badge's. This job
+  # writes the badge, alone, to a branch of its own, which the README
+  # shows:
   #
   #   [![Duel](https://raw.githubusercontent.com/OWNER/REPO/duel/badge/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/perf.yml)
   #

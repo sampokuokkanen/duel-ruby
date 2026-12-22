@@ -82,9 +82,10 @@
   # (with c.fail_on = :pull_requests in .duel.rb), amber where the pull
   # request's label accepted the regression (c.accept_label), and grey
   # where the Duel job failed before Duel could judge the push (its runner
-  # ran out of memory, say). A push with nothing to compare leaves it as it was, and so does
-  # a run for an older push than the badge's. This job writes the badge,
-  # alone, to a branch of its own, which the README shows:
+  # ran out of memory, say). A push with nothing to compare leaves it as
+  # it was, and so does a run for an older push than the badge's. This job
+  # writes the badge, alone, to a branch of its own, which the README
+  # shows:
   #
   #   [![Duel](https://raw.githubusercontent.com/OWNER/REPO/<%= badge_branch %>/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/<%= workflow_name %>)
   #

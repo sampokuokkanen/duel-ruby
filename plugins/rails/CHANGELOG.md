@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The badge that the Perf workflow keeps says "regression accepted", in
   amber, where the pull request's label accepted a push's regression, as
-  `duel init --badge`'s does.
+  `duel init --badge`'s does. It needs Duel 0.5.0, whose `duel badge`
+  takes `--regression`.
 - In the Perf workflow that `bin/rails generate duel:install` writes,
   the Mark the commit passed job waits only for another that moves the
   same branch, as `duel init`'s does, so one runtime's doesn't cancel

@@ -271,6 +271,9 @@ module Duel
     # Whether nothing got slower, and none failed.
     def passed?: (Array[Result] results) -> bool
 
+    # Whether a benchmark failed.
+    def errors?: (Array[Result] results) -> bool
+
     # Whether a benchmark got faster.
     def faster?: (Array[Result] results) -> bool
 

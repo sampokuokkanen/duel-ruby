@@ -21,11 +21,12 @@ class CLISummaryTest < DuelTest
   # A run against a directory, with the runner (+passed+ or not, and
   # +faster+ or not), the Summary and the JSONReport faked: the Summary's
   # arguments go in @summarized, and the JSONReport's in @reported.
-  def run_faked(*argv, passed: true, faster: false, env: {})
+  def run_faked(*argv, passed: true, faster: false, errors: false, env: {})
     runner = Object.new
     runner.define_singleton_method(:run) { [:results] }
     runner.define_singleton_method(:passed?) { |_| passed }
     runner.define_singleton_method(:faster?) { |results| results == [:results] && faster }
+    runner.define_singleton_method(:errors?) { |results| results == [:results] && errors }
     @summarized = summarized = []
     made = Object.new
     made.define_singleton_method(:markdown) { "MARKDOWN\n" }
@@ -49,7 +50,7 @@ class CLISummaryTest < DuelTest
     runner, results, options = @reported.first
 
     assert_equal [:results], results
-    assert_equal %i[faster? passed? run], runner.singleton_methods.sort
+    assert_equal %i[errors? faster? passed? run], runner.singleton_methods.sort
     assert_equal [1, File.join(tmpdir, "base")], [options.fetch(:exit), options.fetch(:settings).base_dir]
     base = {"ref" => nil, "commit" => nil, "root" => File.join(tmpdir, "base")}
 
@@ -66,7 +67,7 @@ class CLISummaryTest < DuelTest
     runner, results, options = @summarized.first
 
     assert_equal [:results], results
-    assert_equal %i[faster? passed? run], runner.singleton_methods.sort
+    assert_equal %i[errors? faster? passed? run], runner.singleton_methods.sort
     assert_equal File.join(tmpdir, "base"), options.fetch(:settings).base_dir
     assert_equal ["`#{File.join(tmpdir, "base")}`", "`#{Dir.chdir(tmpdir) { Dir.pwd }}`"], options.values_at(:baseline, :candidate),
       "directories, as code"
@@ -185,14 +186,15 @@ class CLISummaryTest < DuelTest
   # own, since whoever added the label knows.
   def test_commenting_on_an_accepted_regression
     output = File.join(tmpdir, "output")
-    outputs = lambda do |*argv, labels:|
+    outputs = lambda do |*argv, labels:, errors: false|
       File.write(output, "")
-      run_faked(*argv, passed: false, env: {"DUEL_LABELS" => labels, "GITHUB_EVENT_NAME" => "pull_request", "GITHUB_OUTPUT" => output})
+      run_faked(*argv, passed: false, errors: errors, env: {"DUEL_LABELS" => labels, "GITHUB_EVENT_NAME" => "pull_request", "GITHUB_OUTPUT" => output})
       File.read(output)
     end
 
     assert_equal "comment=change\nstatus=failed\nregression=accepted\n", outputs.call(labels: %(["duel: accept"]))
     assert_equal "comment=post\nstatus=failed\n", outputs.call(labels: %(["bug"])), "not accepted"
+    assert_equal "comment=change\nstatus=failed\n", outputs.call(labels: %(["duel: accept"]), errors: true), "a benchmark failed: no regression to accept"
     configure("c.comment = :results")
 
     assert_equal "comment=post\nstatus=failed\nregression=accepted\n", outputs.call(labels: %(["duel: accept"])), "as a pass would be"
@@ -571,6 +573,7 @@ class CLISummaryTest < DuelTest
       runner.define_singleton_method(:run) { [] }
       runner.define_singleton_method(:passed?) { |_| passed }
       runner.define_singleton_method(:faster?) { |_| false }
+      runner.define_singleton_method(:errors?) { |_| false }
       stub(Duel::Runner, :new, ->(*) { runner }) do
         pushed = {"GITHUB_OUTPUT" => output, "GITHUB_EVENT_NAME" => "push", "GITHUB_EVENT_PATH" => event(before: sha), "GITHUB_REF_NAME" => "main"}
         Dir.chdir(repo) { cli(*argv, env: pushed.merge(env)).run }

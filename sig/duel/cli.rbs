@@ -68,6 +68,7 @@ module Duel
     @faster: bool?
     @note: String?
     @accepted: bool?
+    @regression: String?
     # Why a run that failed passed anyway, for the JSON report.
     @passed_anyway: String?
 

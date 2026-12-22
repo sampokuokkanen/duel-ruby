@@ -1047,6 +1047,19 @@ class RunnerTest < DuelTest
     end
   end
 
+  # Whether a benchmark failed, among any that didn't.
+  def test_whether_a_benchmark_failed
+    fine, failed = %w[a b].map { |name| Duel::Result.new(name) }
+    failed.error = "RuntimeError: broken"
+
+    with_fake_workers do |workers|
+      workers.benchmark("a")
+      runner = run_duel(workers).last
+
+      assert_equal [false, false, true], [[], [fine], [fine, failed]].map { |results| runner.errors?(results) }
+    end
+  end
+
   # Faster at a benchmark: measured again, Duel::Runner::CONFIRM times, to be
   # as sure that it improved as a regression is before it fails.
   def test_faster

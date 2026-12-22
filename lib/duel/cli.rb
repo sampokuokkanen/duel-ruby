@@ -351,6 +351,7 @@ module Duel
       @faster = runner.faster?(results)
       status = passed ? 0 : slower(config)
       @passed = (baseline.passed_branch if (passed || accepted?(config)) && marks_passed?(config, settings))
+      @regression = "accepted" if @accepted && !runner.errors?(results)
       outputs(passed ? "passed" : "failed")
       publish(
         -> {
@@ -556,7 +557,8 @@ module Duel
     # +status+ as the comment's marker has it (MARKED), and "faster",
     # true where the run passed with a benchmark faster (which the marker
     # says instead of passed), "regression", accepted where the run was
-    # slower and the pull request's label accepted it (for the badge), and
+    # slower and the pull request's label accepted it (for the badge), but
+    # not where a benchmark failed, as nothing says how slow that one is, and
     # for the job that marks a push passed, "passed", the branch that marks
     # it (see #marks_passed?). A command that comments on nothing sets
     # none, as duel-rank's `duel rank` does: it would overwrite the outputs
@@ -564,7 +566,7 @@ module Duel
     def outputs(status)
       comment = commenting(status)
       text = "comment=#{comment}\nstatus=#{MARKED.fetch(status)}\n#{"faster=true\n" if @faster}" \
-        "#{"regression=accepted\n" if @accepted}#{"passed=#{@passed}\n" if @passed}"
+        "#{"regression=#{@regression}\n" if @regression}#{"passed=#{@passed}\n" if @passed}"
       step_output = variable(STEP_OUTPUT)
       File.write(step_output, text, mode: "a") if step_output
       output = variable(OUTPUT)

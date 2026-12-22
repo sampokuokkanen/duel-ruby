@@ -74,10 +74,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The badge says "regression accepted", in amber, after a push that was
   slower where the pull request's label (`c.accept_label`) accepted it.
-  It said "perf regressed", in red, as though nobody had looked at it.
+  It said "perf regressed", in red, as though nobody had looked at it,
+  and still does where a benchmark failed rather than got slower.
   `duel` sets an output, `regression` (`accepted`, or nothing), which the
   workflows that `duel init` writes pass to `duel badge --regression`.
-  To get it in a workflow you have, run `duel init` again. See
+  `duel init` leaves a workflow you have as it is, so to get this there,
+  update its calls of Duel's workflows, and pass the push workflow
+  `regression: ${{ needs.duel.outputs.regression }}`. See
   [Show whether the last push passed](docs/ci.md#show-whether-the-last-push-passed).
 - In the workflows that `duel init` writes, the Mark the commit passed job
   waits only for another that moves the same branch, so one runtime's

@@ -45,6 +45,9 @@ class BadgeTest < DuelTest
       [%w[passed success], ["passed", "failure"], ["failed", "success"], ["failed", "failure"], [nil, "failure"], ["neutral", "success"],
         [nil, nil], [nil, "cancelled"]].map { |status, result| Duel::Badge.state(status, result) }
     assert_equal "unmeasured", Duel::Badge.state("neutral", "failure")
+    assert_equal %w[accepted accepted regressed regressed guarded unmeasured],
+      [%w[failed success accepted], %w[failed failure accepted], ["failed", "success", ""], ["failed", "success", nil], %w[passed success accepted],
+        [nil, "failure", "accepted"]].map { |said| Duel::Badge.state(*said) }, "a regression the label accepted"
     svg = Duel::Badge.svg("regressed")
 
     assert_includes svg, %(<svg xmlns="http://www.w3.org/2000/svg" width="142" height="20">\n  <title>Duel - perf regressed</title>\n)
@@ -78,8 +81,9 @@ class BadgeTest < DuelTest
   def test_what_it_writes
     written = ->(*argv) { badge(*argv).last[1].grep(/\Atree\[\]\[content\]=/).first[/Duel - ([^<]*)</, 1] }
 
-    assert_equal ["not measured", "perf guarded", "perf regressed", "perf guarded"],
-      [%w[--result failure], %w[--status passed --result failure], %w[--status failed], []].map { |argv| written.call(*argv) }
+    assert_equal ["not measured", "perf guarded", "perf regressed", "perf regressed", "regression accepted", "perf guarded"],
+      [%w[--result failure], %w[--status passed --result failure], %w[--status failed],
+        ["--status", "failed", "--regression", ""], %w[--status failed --regression accepted], []].map { |argv| written.call(*argv) }
   end
 
   # Where the badge is a newer push's, that push's run has the say.
@@ -115,6 +119,7 @@ class BadgeTest < DuelTest
     flunk "OptionParser's own --help exits"
   else
     assert_equal Duel::Badge::USAGE + "        --status STATUS              The Duel job's status (its output: passed, failed or neutral)\n" \
+      "        --regression REGRESSION      What became of a regression (the Duel job's output: accepted, or nothing)\n" \
       "        --result RESULT              The Duel job's result (success or failure, say)\n" \
       "    -h, --help                       Print this help\n", @out.string
     assert_equal 0, command("-h").run

@@ -191,14 +191,14 @@ class CLISummaryTest < DuelTest
       File.read(output)
     end
 
-    assert_equal "comment=change\nstatus=failed\n", outputs.call(labels: %(["duel: accept"]))
+    assert_equal "comment=change\nstatus=failed\nregression=accepted\n", outputs.call(labels: %(["duel: accept"]))
     assert_equal "comment=post\nstatus=failed\n", outputs.call(labels: %(["bug"])), "not accepted"
     configure("c.comment = :results")
 
-    assert_equal "comment=post\nstatus=failed\n", outputs.call(labels: %(["duel: accept"])), "as a pass would be"
+    assert_equal "comment=post\nstatus=failed\nregression=accepted\n", outputs.call(labels: %(["duel: accept"])), "as a pass would be"
     configure("c.comment = :never")
 
-    assert_equal "comment=none\nstatus=failed\n", outputs.call(labels: %(["duel: accept"]))
+    assert_equal "comment=none\nstatus=failed\nregression=accepted\n", outputs.call(labels: %(["duel: accept"]))
   end
 
   # On GitHub Actions, the step's outputs say whether the workflow
@@ -588,7 +588,7 @@ class CLISummaryTest < DuelTest
     File.write(File.join(repo, ".duel.rb"), %(Duel.configure { |c| c.push_base = :last_passed\n c.accept_label = "ok" }\n))
     @git.call("commit", "-qam", "three")
 
-    assert_equal "comment=none\nstatus=failed\npassed=duel/passed/main\n", outputs.call(passed: false, env: {"DUEL_LABELS" => %(["ok"])}),
+    assert_equal "comment=none\nstatus=failed\nregression=accepted\npassed=duel/passed/main\n", outputs.call(passed: false, env: {"DUEL_LABELS" => %(["ok"])}),
       "accepted: marked passed"
     assert_equal "comment=none\nstatus=neutral\npassed=duel/passed/main\n", outputs.call(env: {"GITHUB_EVENT_PATH" => event(before: short(repo, "HEAD"))}),
       "nothing to compare"

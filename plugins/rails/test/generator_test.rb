@@ -197,7 +197,8 @@ class GeneratorTest < PluginTest
     duel = YAML.safe_load(workflow).dig("jobs", "duel")
 
     assert_equal({"comment" => "${{ steps.compare.outputs.comment }}", "status" => "${{ steps.compare.outputs.status }}",
-                  "faster" => "${{ steps.compare.outputs.faster }}", "passed" => "${{ steps.compare.outputs.passed }}"}, duel.fetch("outputs"))
+                  "faster" => "${{ steps.compare.outputs.faster }}",
+                  "regression" => "${{ steps.compare.outputs.regression }}", "passed" => "${{ steps.compare.outputs.passed }}"}, duel.fetch("outputs"))
     assert_equal own("perf.yml")[/^concurrency:\n.*?^\n/m],
       workflow[/^concurrency:\n.*?^\n/m], "Duel's own"
     assert_equal own("perf.yml")[/^      - name: Say whether to comment\n.*?^      - name: Keep/m],
@@ -209,7 +210,7 @@ class GeneratorTest < PluginTest
     gem = "gem install duel --version '#{Duel::VERSION}' --no-document\n"
 
     assert_equal ["#{gem}duel comment --report \"$RUNNER_TEMP/report\" --commit \"$GITHUB_SHA\" --marker 'duel'\n", "#{gem}duel mark-passed \"$BRANCH\"\n",
-      "#{gem}duel badge duel/badge --status \"$STATUS\" --result \"$RESULT\"\n"], %w[commit-comment passed badge].map { |job| jobs.dig(job, "steps").last.fetch("run") }
+      "#{gem}duel badge duel/badge --status \"$STATUS\" --regression \"$REGRESSION\" --result \"$RESULT\"\n"], %w[commit-comment passed badge].map { |job| jobs.dig(job, "steps").last.fetch("run") }
     # (Its whole workflow's, without the reusable one's.)
     badge = own("perf-push-jobs.yml")[/^  # Duel's badge.*\z/m].gsub(/<% if reusable\? -%>\n.*?<% else -%>\n(.*?)<% end -%>\n/m, '\\1')
       .gsub(/<% if reusable\? -%>\n.*?<% end -%>\n/m, "")
@@ -309,7 +310,7 @@ class GeneratorTest < PluginTest
     assert_includes workflow, "        with:\n          working-directory: apps/blog\n"
     assert_equal [%(          duel comment --report "$RUNNER_TEMP/report" --commit "$GITHUB_SHA" --marker 'duel apps/blog'),
       "  #   [![Duel](https://raw.githubusercontent.com/OWNER/REPO/duel/badge-apps-blog/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/perf-apps-blog.yml)",
-      %(          duel badge duel/badge-apps-blog --status "$STATUS" --result "$RESULT"),
+      %(          duel badge duel/badge-apps-blog --status "$STATUS" --regression "$REGRESSION" --result "$RESULT"),
       %(          duel comment --report "$RUNNER_TEMP/report" --head "$HEAD_SHA" --marker 'duel apps/blog')],
       (workflow + read(".github/workflows/perf-apps-blog-comment.yml")).lines(chomp: true).grep(/--marker |duel badge |badge\.svg\)/),
       "comments, and a badge, of its own, linked to its own workflow's runs"

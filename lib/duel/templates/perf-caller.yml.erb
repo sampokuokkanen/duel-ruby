@@ -54,6 +54,7 @@ jobs:
       comment: ${{ needs.duel.outputs.comment }}
       status: ${{ needs.duel.outputs.status }}
       faster: ${{ needs.duel.outputs.faster }}
+      regression: ${{ needs.duel.outputs.regression }}
       passed: ${{ needs.duel.outputs.passed }}
       result: ${{ needs.duel.result }}
 <% push_inputs.each do |name, value| -%>

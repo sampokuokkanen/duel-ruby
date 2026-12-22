@@ -1,6 +1,7 @@
 module Duel
-  # duel badge BRANCH --status STATUS --result RESULT: writes Duel's
-  # badge, as the push left it, to its branch, on GitHub.
+  # duel badge BRANCH --status STATUS --regression REGRESSION --result
+  # RESULT: writes Duel's badge, as the push left it, to its branch, on
+  # GitHub.
   # @api private
   class Badge
     include Forge
@@ -19,6 +20,7 @@ module Duel
     @argv: Array[String]
     @status: String?
     @result: String?
+    @regression: String?
 
     def initialize: (Array[String] argv, env: CLI::_Env, out: _Output, err: _Output) -> void
 
@@ -26,8 +28,9 @@ module Duel
     # take it, 2 a bad option.
     def run: () -> Integer
 
-    # What the badge says, given the Duel job's status and result.
-    def self.state: (String? status, String? result) -> String
+    # What the badge says, given the Duel job's status and result,
+    # and what became of a regression.
+    def self.state: (String? status, String? result, ?String? regression) -> String
 
     # The badge's image, saying a state.
     def self.svg: (String state) -> String

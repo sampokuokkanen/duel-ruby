@@ -53,7 +53,7 @@ class ReleaseTaskTest < DuelTest
   end
 
   def write_gem(name, dir, depends: (name == "duel") ? {} : {"duel" => "~> 0.1"})
-    version_file = File.join("lib", "duel", *((name == "duel") ? [] : [name.delete_prefix("duel-")]), "version.rb")
+    version_file = File.join("lib", "duel", *((name == "duel") ? [] : [name.delete_prefix("duel-").tr("-", "_")]), "version.rb")
     write(File.join(dir, version_file), %(module Duel\n  VERSION = "0.1.0"\nend\n))
     write(File.join(dir, "#{name}.gemspec"), gemspec(name, version_file, depends))
     write(File.join(dir, "CHANGELOG.md"), changelog((name == "duel") ? "v" : "#{name}-v"))
@@ -113,6 +113,17 @@ class ReleaseTaskTest < DuelTest
     assert_equal ["v0.2.0", "lib/duel/version.rb", "duel.gemspec"], [duel.tag("0.2.0"), duel.version_file, duel.gemspec]
     assert_equal ["duel-rails-v0.2.0", "plugins/rails/lib/duel/rails/version.rb", "plugins/rails/CHANGELOG.md"],
       [rails.tag("0.2.0"), rails.version_file, rails.changelog]
+  end
+
+  # (duel-ruby-bench's version is in lib/duel/ruby_bench.)
+  def test_a_plugin_with_a_hyphen_in_its_name
+    write_gem("duel-ruby-bench", "plugins/ruby-bench")
+    bench = Release.components(@root).last
+
+    assert_equal ["duel-ruby-bench-v0.2.0", "plugins/ruby-bench/lib/duel/ruby_bench/version.rb", "plugins/ruby-bench/duel-ruby-bench.gemspec"],
+      [bench.tag("0.2.0"), bench.version_file, bench.gemspec]
+    assert_includes Release.bump(@root, "0.2.0", date: DATE), bench.version_file
+    assert_equal "0.2.0", Release.version(@root, bench)
   end
 
   def test_a_dry_run_checks_everything_and_tags_nothing

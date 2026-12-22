@@ -262,14 +262,14 @@ every plugin's tests when Duel's code changes instead.
 
 ## Releasing
 
-Duel and its plugins are released together, all ten gems at one
+Duel and its plugins are released together, all eleven gems at one
 version. Prepare the release in one command:
 
 ```sh
 bundle exec rake "release:bump[0.2.0]"    # RELEASE_DATE=2026-11-02 for a date other than today
 ```
 
-It sets the version in all ten version files, and in each changelog
+It sets the version in all eleven version files, and in each changelog
 moves what's under `[Unreleased]` into a new section dated today (a
 gem with no entries gets a line saying it had no changes of its own),
 and links it at the bottom. A plugin's requirement of Duel (or of
@@ -314,7 +314,7 @@ The dry run stops there. `rake release:all` asks before it goes on
 tag for each gem on HEAD and pushes them to origin. It pushes each tag
 on its own, since GitHub runs no workflow for the tags of a push of
 more than three. Each tag runs the push workflow for its gem, as below,
-so the ten gems are built, signed and pushed in parallel.
+so the eleven gems are built, signed and pushed in parallel.
 
 A single gem can still be released on its own. For Duel, update its
 version (`lib/duel/version.rb`) and its changelog (a dated heading for

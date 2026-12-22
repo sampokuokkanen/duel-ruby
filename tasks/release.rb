@@ -57,7 +57,7 @@ module Release
 
     def gemspec = path("#{name}.gemspec")
 
-    def version_file = path(File.join("lib", "duel", *(core? ? [] : [name.delete_prefix("duel-")]), "version.rb"))
+    def version_file = path(File.join("lib", "duel", *(core? ? [] : [name.delete_prefix("duel-").tr("-", "_")]), "version.rb"))
 
     def changelog = path("CHANGELOG.md")
 
